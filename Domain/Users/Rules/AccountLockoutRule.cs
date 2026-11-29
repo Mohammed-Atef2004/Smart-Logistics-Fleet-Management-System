@@ -18,6 +18,6 @@ namespace  Domain.Users.Rules
             => _failedAttempts = failedAttempts;
 
         public bool IsBroken() => _failedAttempts >= MaxFailedAttempts;
-        public Error Error => SecurityErrors.AccountLocked;
+        public Error Error => AccountLocked;
     }
 }

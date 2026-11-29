@@ -18,5 +18,8 @@ namespace  Domain.Users.Errors
         public static readonly Error EmailMustBeUnique =
             new("User.Rules.EmailMustBeUnique",
                 "An active account already exists with this email address.");
+
+        public static readonly Error InvalidRole =
+            new("User.Rules.InvalidRole", "The provided role is not a valid system role.");
     }
 }

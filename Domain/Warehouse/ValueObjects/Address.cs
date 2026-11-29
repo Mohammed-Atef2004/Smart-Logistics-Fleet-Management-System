@@ -1,4 +1,4 @@
-﻿using Domain.Common.Domain.Common;
+﻿using Domain.Common;
 using Domain.SharedKernel;
 using Domain.Warehouse.Errors;
 using System;

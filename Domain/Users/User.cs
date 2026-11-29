@@ -1,11 +1,10 @@
-﻿using  Domain.SharedKernel;
-using  Domain.Users.Errors;
-using  Domain.Users.Events;
-using  Domain.Users.Rules;
-using  Domain.Users.ValueObjects;
-using static  Domain.Users.Errors.UserErrors;
+﻿using Domain.SharedKernel;
+using Domain.Users.Errors;
+using Domain.Users.Events;
+using Domain.Users.Rules;
+using Domain.Users.ValueObjects;
 
-namespace  Domain.Users;
+namespace Domain.Users;
 
 
 public sealed class User : AggregateRoot<Guid>
@@ -25,10 +24,9 @@ public sealed class User : AggregateRoot<Guid>
     public bool IsActive { get; private set; }
     public bool IsEmailConfirmed { get; private set; }
 
-    public bool IsDeleted { get; private set; }
+    // IsDeleted / DeletedAtUtc are inherited from Entity and mapped by EF.
 
     public DateTime RegisteredAt { get; private set; }
-    public DateTime? DeletedAt { get; private set; }
     public string? DeleteReason { get; private set; }
 
 
@@ -79,7 +77,6 @@ public sealed class User : AggregateRoot<Guid>
         Role = role;
         IsActive = true;
         IsEmailConfirmed = false;
-        IsDeleted = false;
         RegisteredAt = DateTime.UtcNow;
     }
 
@@ -94,7 +91,7 @@ public sealed class User : AggregateRoot<Guid>
         string lastName,
         bool isEmailTaken,
         bool isUsernameTaken,
-        UserRole role = UserRole.Student)
+        UserRole role = UserRole.Customer)
     {
         // ── Validate identity reference ──
         if (string.IsNullOrWhiteSpace(identityId))
@@ -152,22 +149,6 @@ public sealed class User : AggregateRoot<Guid>
         return Result.Success();
     }
 
-    public Result UpdatePassword(string newPasswordHash)
-    {
-        var availabilityResult = CheckAvailability();
-        if (availabilityResult.IsFailure)
-            return availabilityResult;
-
-        _passwordHashes.Add(newPasswordHash);
-        if (_passwordHashes.Count > 5)
-        {
-            _passwordHashes.RemoveAt(0);
-        }
-        PasswordChangedAt = DateTime.UtcNow;
-        AddDomainEvent(new UserPasswordChangedDomainEvent(Id, PasswordChangedAt.Value));
-        return Result.Success();
-    }
-
     public Result CanUpdateEmail(bool isEmailTaken)
     {
         var ruleResult = CheckRule(new UserEmailMustBeUniqueRule(isEmailTaken));
@@ -217,17 +198,32 @@ public sealed class User : AggregateRoot<Guid>
 
     // ─── Role Operations ───────────────────────────────────────────────────────
 
-    public Result ChangeRole(UserRole newRole)
+    /// <summary>
+    /// Validates a role change without mutating the aggregate. Callers run this
+    /// before touching the identity role store so a rejected change never
+    /// leaves the two stores out of sync.
+    /// </summary>
+    public Result CanChangeRole(UserRole newRole)
     {
         var availabilityResult = CheckAvailability();
         if (availabilityResult.IsFailure)
             return availabilityResult;
-        
-        if (Role == newRole) return Result.Failure(UserErrors.RoleAlreadyAssigned);
+
+        if (Role == newRole)
+            return Result.Failure(UserErrors.RoleAlreadyAssigned);
 
         // SuperAdmin is only seeded, never assigned through normal flow
         if (newRole == UserRole.SuperAdmin)
             return Result.Failure(UserErrors.CannotAssignSuperAdminRole);
+
+        return Result.Success();
+    }
+
+    public Result ChangeRole(UserRole newRole)
+    {
+        var checkResult = CanChangeRole(newRole);
+        if (checkResult.IsFailure)
+            return checkResult;
 
         var oldRole = Role;
         Role = newRole;
@@ -235,9 +231,6 @@ public sealed class User : AggregateRoot<Guid>
         AddDomainEvent(new UserRoleChangedDomainEvent(Id, oldRole, newRole));
         return Result.Success();
     }
-
-    /// <summary>Convenience shortcut used by the platform.</summary>
-    public Result PromoteToInstructor() => ChangeRole(UserRole.Instructor);
 
     // ─── Lifecycle Operations ─────────────────────────────────────────────────
 
@@ -286,10 +279,11 @@ public sealed class User : AggregateRoot<Guid>
         if (IsDeleted)
             return Result.Failure(UserErrors.AlreadyDeleted);
 
-        IsDeleted = true;
         IsActive = false;
-        DeletedAt = DateTime.UtcNow;
         DeleteReason = reason;
+
+        // Base implementation stamps IsDeleted + DeletedAtUtc.
+        Delete();
 
         AddDomainEvent(new UserDeletedDomainEvent(Id, Email.Value, reason));
         return Result.Success();
@@ -315,12 +309,30 @@ public sealed class User : AggregateRoot<Guid>
     }
 
     /// <summary>
-    /// Records a failed login attempt and locks the account when the threshold is exceeded.
+    /// Records a failed login attempt and locks the account when the threshold
+    /// is exceeded. An expired lock is cleared first so the counter starts a
+    /// fresh window instead of keeping the account locked forever.
     /// </summary>
-    public Result RecordFailedLogin(string ipAddress)
+    public Result RecordFailedLogin(string ipAddress, DateTime? nowUtc = null)
     {
         if (IsDeleted)
             return Result.Failure(UserErrors.AlreadyDeleted);
+
+        var now = nowUtc ?? DateTime.UtcNow;
+
+        if (LockedUntil.HasValue && LockedUntil.Value <= now)
+        {
+            LockedUntil = null;
+            FailedLoginAttempts = 0;
+        }
+
+        // Already locked: record the attempt but do not extend the lock or
+        // keep growing the counter.
+        if (LockedUntil.HasValue)
+        {
+            AddDomainEvent(new UserLoginAttemptFailedDomainEvent(Id, FailedLoginAttempts, ipAddress));
+            return Result.Success();
+        }
 
         FailedLoginAttempts++;
 
@@ -330,7 +342,7 @@ public sealed class User : AggregateRoot<Guid>
         if (lockoutRule.IsFailure)
         {
             // Lock for 15 minutes
-            LockedUntil = DateTime.UtcNow.AddMinutes(15);
+            LockedUntil = now.AddMinutes(15);
             AddDomainEvent(new UserAccountLockedDomainEvent(Id, LockedUntil.Value));
         }
 
@@ -356,10 +368,10 @@ public sealed class User : AggregateRoot<Guid>
     public Result EnableTwoFactor(string secret)
     {
         if (IsTwoFactorEnabled)
-            return Result.Failure(SecurityErrors.TwoFactorAlreadyEnabled);
+            return Result.Failure(UserErrors.TwoFactorAlreadyEnabled);
 
         if (string.IsNullOrWhiteSpace(secret))
-            return Result.Failure(SecurityErrors.InvalidTwoFactorSecret);
+            return Result.Failure(UserErrors.InvalidTwoFactorSecret);
 
         TwoFactorSecret = secret;
         IsTwoFactorEnabled = true;
@@ -371,7 +383,7 @@ public sealed class User : AggregateRoot<Guid>
     public Result DisableTwoFactor()
     {
         if (!IsTwoFactorEnabled)
-            return Result.Failure(SecurityErrors.TwoFactorNotEnabled);
+            return Result.Failure(UserErrors.TwoFactorNotEnabled);
 
         TwoFactorSecret = null;
         IsTwoFactorEnabled = false;
@@ -412,8 +424,21 @@ public sealed class User : AggregateRoot<Guid>
 
     // ─── Private Helpers ──────────────────────────────────────────────────────
 
-    /// <summary>True when the account is unlocked and not soft-deleted.</summary>
-    public Result CheckAvailability()
+    /// <summary>
+    /// Validates password reuse without mutating the aggregate. Callers run
+    /// this BEFORE changing the password in the identity store so a rejected
+    /// password can never leave the two stores out of sync.
+    /// </summary>
+    public Result EnsurePasswordIsNotReused(bool isPasswordReused)
+        => CheckRule(new PasswordMustNotBeReusedRule(isPasswordReused));
+
+    /// <summary>
+    /// Deleted or deactivated accounts cannot start sensitive flows
+    /// (password reset, email change, 2FA management). Lockout is
+    /// intentionally ignored: proving control of the mailbox is enough to
+    /// reset a password.
+    /// </summary>
+    public Result EnsureAccountIsUsable()
     {
         if (IsDeleted)
             return Result.Failure(UserErrors.AccountDeleted);
@@ -421,8 +446,18 @@ public sealed class User : AggregateRoot<Guid>
         if (!IsActive)
             return Result.Failure(UserErrors.Deactivated);
 
+        return Result.Success();
+    }
+
+    /// <summary>Succeeds when the account is usable and not currently locked.</summary>
+    public Result CheckAvailability()
+    {
+        var usable = EnsureAccountIsUsable();
+        if (usable.IsFailure)
+            return usable;
+
         if (IsLockedOut())
-            return Result.Failure(UserErrors.SecurityErrors.AccountLocked);
+            return Result.Failure(UserErrors.AccountLocked);
 
         return Result.Success();
     }

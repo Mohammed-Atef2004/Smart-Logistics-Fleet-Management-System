@@ -1,5 +1,5 @@
 using System.Text.RegularExpressions;
-using Domain.Common.Domain.Common;
+using Domain.Common;
 using  Domain.SharedKernel;
 using  Domain.Users.Errors;
 namespace  Domain.Users.ValueObjects;
