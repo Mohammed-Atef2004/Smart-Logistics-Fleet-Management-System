@@ -5,9 +5,7 @@ using Application.Features.Users.Commands.Authentication.Login;
 using Application.Features.Users.Commands.Authentication.Logout;
 using Application.Features.Users.Commands.Authentication.Register;
 using Application.Features.Users.Commands.Authentication.ResetPassword;
-using Application.Features.Users.Commands.Authentication.VerifyTwoFactor;
 using Application.Features.Users.Commands.Authentication.VerifyTwoFactorLogin;
-using Domain.Users.Errors;
 using Application.Common;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -78,9 +76,9 @@ namespace API.Controllers
 
         [HttpPost("logout")]
         [Authorize]
-        public async Task<IActionResult> Logout()
+        public async Task<IActionResult> Logout(CancellationToken ct)
         {
-            var result = await _mediator.Send(new LogoutCommand());
+            var result = await _mediator.Send(new LogoutCommand(), ct);
             return result.IsSuccess ? Ok() : BadRequest(result.Error);
         }
 

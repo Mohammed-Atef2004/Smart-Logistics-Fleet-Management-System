@@ -32,5 +32,11 @@ namespace Infrastructure.Repositories
         public Task<User?> GetByUsernameAsync(Username username, CancellationToken ct = default)
             => _context.Users
                 .FirstOrDefaultAsync(u => u.Username == username, ct);
+
+        public async Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role, CancellationToken ct = default)
+            => await _context.Users
+                .AsNoTracking()
+                .Where(u => u.Role == role && !u.IsDeleted)
+                .ToListAsync(ct);
     }
 }

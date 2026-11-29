@@ -44,12 +44,16 @@ public sealed class SecurityController : ControllerBase
     }
 
     [HttpPost("2fa/disable")]
-    public async Task<IActionResult> Disable2FA(CancellationToken ct)
+    public async Task<IActionResult> Disable2FA(
+        [FromBody] Disable2FARequest request,
+        CancellationToken ct)
     {
-        var result = await _sender.Send(new Disable2FACommand(CurrentUserId), ct);
+        var result = await _sender.Send(
+            new Disable2FACommand(CurrentUserId, request.Password, request.TotpCode), ct);
         if (result.IsSuccess)
             return NoContent();
         return BadRequest(result.Error);
     }
 }
 public record Confirm2FASetupRequest(string TotpCode, string NewSecret);
+public record Disable2FARequest(string Password, string TotpCode);

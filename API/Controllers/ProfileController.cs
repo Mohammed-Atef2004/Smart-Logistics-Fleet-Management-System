@@ -39,7 +39,8 @@ public class ProfileController : ControllerBase
             request.LastName);
 
         var result = await _mediator.Send(command, cancellationToken);
-        return Ok(result);
+
+        return result.IsSuccess ? Ok() : BadRequest(result.Error);
     }
 
     [HttpPost("change-email")]
@@ -58,7 +59,7 @@ public class ProfileController : ControllerBase
         if (result.IsSuccess)
             return Ok("A confirmation link has been sent to your new email.");
 
-        return BadRequest(result);
+        return BadRequest(result.Error);
     }
 
     [HttpPut("change-password")]
@@ -73,7 +74,8 @@ public class ProfileController : ControllerBase
             request.TwoFactorCode);
 
         var result = await _mediator.Send(command, cancellationToken);
-        return Ok(result);
+
+        return result.IsSuccess ? Ok() : BadRequest(result.Error);
     }
 
     [HttpPut("set-phone-number")]
@@ -88,7 +90,8 @@ public class ProfileController : ControllerBase
             request.TwoFactorCode);
 
         var result = await _mediator.Send(command, cancellationToken);
-        return Ok(result);
+
+        return result.IsSuccess ? Ok() : BadRequest(result.Error);
     }
 
     [HttpGet]
@@ -96,7 +99,8 @@ public class ProfileController : ControllerBase
     {
         var query = new GetUserByIdQuery(CurrentUserId);
         var result = await _mediator.Send(query, ct);
-        return Ok(result);
+
+        return result.IsSuccess ? Ok(result.Value) : BadRequest(result.Error);
     }
 }
 

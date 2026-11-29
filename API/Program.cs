@@ -23,7 +23,13 @@ namespace API
             JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 
             var builder = WebApplication.CreateBuilder(args);
-            builder.Configuration.AddUserSecrets<Program>();
+
+            // Configuration precedence is the framework default: appsettings →
+            // appsettings.{Environment} → user secrets (Development only, using
+            // the UserSecretsId in API.csproj) → environment variables →
+            // command line. Production must supply Jwt__SecretKey and friends
+            // as environment variables; never call AddUserSecrets() here, as
+            // that would let a local secrets file override real env vars.
 
             // ==========================
             // 1. Controllers & Swagger
@@ -32,7 +38,6 @@ namespace API
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddMemoryCache();
-
             builder.Services.AddSwaggerGen(options =>
             {
                 options.SwaggerDoc("v1", new OpenApiInfo { Title = "SLFM", Version = "v1" });
@@ -58,7 +63,6 @@ namespace API
             });
 
             builder.Services.AddLogging();
-            builder.Services.AddHttpContextAccessor();
             builder.Services.AddAutoMapper(cfg =>
                 cfg.AddMaps(typeof(ApplicationAssemblyMarker).Assembly));
 
@@ -98,16 +102,32 @@ namespace API
             // ==========================
             // 4. Token Blacklist (MemoryCache)
             // ==========================
-            builder.Services.AddMemoryCache();
             builder.Services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>();
 
             // ==========================
             // 5. JWT Authentication
             // ==========================
-            var jwtSection = builder.Configuration.GetSection("Jwt");
+            var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
+            var jwtOptions = jwtSection.Get<JwtOptions>();
+
+            // Fail fast with an actionable message. Without a signing key the
+            // JwtBearer handler throws an opaque ArgumentNullException on the
+            // first authenticated request instead of at startup.
+            if (jwtOptions is null || string.IsNullOrWhiteSpace(jwtOptions.SecretKey))
+            {
+                throw new InvalidOperationException(
+                    "Missing 'Jwt:SecretKey'. Configure it for development with " +
+                    "`dotnet user-secrets set \"Jwt:SecretKey\" \"<at-least-32-characters>\"` " +
+                    "inside the API project, or set the 'Jwt__SecretKey' environment variable in production.");
+            }
+
+            if (jwtOptions.SecretKey.Length < 32)
+            {
+                throw new InvalidOperationException(
+                    "'Jwt:SecretKey' must be at least 32 characters: HS256 needs a 256-bit key.");
+            }
+
             builder.Services.Configure<JwtOptions>(jwtSection);
-            var jwtOptions = jwtSection.Get<JwtOptions>()
-                ?? throw new InvalidOperationException("Missing 'Jwt' configuration section.");
 
             builder.Services.AddAuthentication(options =>
             {
