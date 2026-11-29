@@ -40,11 +40,22 @@ namespace Application.Features.Users.Commands.Authentication.ResetPassword
         {
             var ipAddress = _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString();
 
-            var user = await _userRepository.GetByIdAsync(command.UserId);
+            var user = await _userRepository.GetByIdAsync(command.UserId, ct);
             if (user is null)
                 return Result.Failure(UserErrors.NotFound);
 
+            var usable = user.EnsureAccountIsUsable();
+            if (usable.IsFailure)
+                return usable;
+
             var isPasswordReused = user.PasswordHashes.Any(h => _passwordHasher.VerifyPassword(command.NewPassword, h));
+
+            // Reject a reused password BEFORE touching the identity store:
+            // otherwise the identity password would already be changed while
+            // the caller receives a failure.
+            var reuseCheck = user.EnsurePasswordIsNotReused(isPasswordReused);
+            if (reuseCheck.IsFailure)
+                return reuseCheck;
 
             var identityResult = await _identityService.ResetPasswordAsync(
               user.IdentityId,
@@ -67,10 +78,10 @@ namespace Application.Features.Users.Commands.Authentication.ResetPassword
                 return Result.Failure(identityResult.Error);
             }
 
-            // RecordPasswordChange rejects reused passwords, updates the
-            // history, sets PasswordChangedAt and raises the domain event.
+            // RecordPasswordChange updates the history, sets PasswordChangedAt
+            // and raises the domain event. Reuse was already rejected above.
             var newHash = _passwordHasher.HashPassword(command.NewPassword);
-            var recordResult = user.RecordPasswordChange(newHash, isPasswordReused);
+            var recordResult = user.RecordPasswordChange(newHash, isPasswordReused: false);
             if (recordResult.IsFailure)
                 return recordResult;
 

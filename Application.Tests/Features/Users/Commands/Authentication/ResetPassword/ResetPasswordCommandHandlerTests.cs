@@ -60,9 +60,13 @@ public class ResetPasswordCommandHandlerTests
 
         var result = await _handler.Handle(Command(), CancellationToken.None);
 
-        result.Error.Should().Be(UserErrors.SecurityErrors.PasswordAlreadyUsed);
+        result.Error.Should().Be(UserErrors.PasswordAlreadyUsed);
         _user.PasswordHashes.Count.Should().Be(1);
         _tokens.RevokedUsers.Should().BeEmpty();
+
+        // The identity store must not have been touched on a rejected reset.
+        (await _identity.CheckPasswordAsync("user@example.com", "Password1!")).Should().BeTrue();
+        (await _identity.CheckPasswordAsync("user@example.com", "NewPassword1!")).Should().BeFalse();
     }
 
     [Fact]

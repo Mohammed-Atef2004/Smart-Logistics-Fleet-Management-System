@@ -79,9 +79,13 @@ public class ChangePasswordCommandHandlerTests
 
         var result = await _handler.Handle(Command(@new: NewPassword), CancellationToken.None);
 
-        result.Error.Should().Be(UserErrors.SecurityErrors.PasswordAlreadyUsed);
+        result.Error.Should().Be(UserErrors.PasswordAlreadyUsed);
         _user.PasswordHashes.Count.Should().Be(1);
         _tokens.RevokedUsers.Should().BeEmpty();
+
+        // The identity store must not have been touched on a rejected change.
+        (await _identity.CheckPasswordAsync("user@example.com", CurrentPassword)).Should().BeTrue();
+        (await _identity.CheckPasswordAsync("user@example.com", NewPassword)).Should().BeFalse();
     }
 
     [Fact]
@@ -92,7 +96,7 @@ public class ChangePasswordCommandHandlerTests
 
         var result = await _handler.Handle(Command(), CancellationToken.None);
 
-        result.Error.Should().Be(UserErrors.SecurityErrors.InvalidTotpCode);
+        result.Error.Should().Be(UserErrors.InvalidTotpCode);
         _tokens.RevokedUsers.Should().BeEmpty();
     }
 

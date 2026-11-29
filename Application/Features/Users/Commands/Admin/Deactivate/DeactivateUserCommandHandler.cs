@@ -20,16 +20,17 @@ namespace Application.Features.Users.Commands.Admin.Deactivate
 
         public async Task<Result> Handle(DeactivateUserCommand command, CancellationToken ct)
         {
-            var user = await _users.GetByIdAsync(command.UserId);
+            var user = await _users.GetByIdAsync(command.UserId, ct);
             if (user is null) return Result.Failure(UserErrors.NotFound);
 
             var result = user.Deactivate(command.Reason);
             if (result.IsFailure) return result;
 
-           // await _tokens.RevokeAllRefreshTokensAsync(user.Id, ct);
-
             _users.Update(user);
             await _uow.CompleteAsync(ct);
+
+            // A deactivated account must not be able to mint new access tokens.
+            await _tokens.RevokeRefreshTokenAsync(user.IdentityId, ct);
 
             await _audit.LogAsync(new AuditEntry(
                 ActorId: command.ActorId, Action: AuditActions.UserDeactivated,

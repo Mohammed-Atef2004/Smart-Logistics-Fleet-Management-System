@@ -1,8 +1,8 @@
-﻿namespace Application.Features.Users.Commands.Authentication.VerifyTwoFactor
+﻿namespace Application.Features.Users.Commands.Authentication.Login
 {
     public sealed record LoginResponse(
     string? Token,
-    string? RefreshToken, 
+    string? RefreshToken,
     Guid UserId,
     bool RequiresTwoFactor
 );

@@ -56,7 +56,7 @@ public class Confirm2FASetupCommandHandlerTests
 
         var result = await _handler.Handle(new Confirm2FASetupCommand(_user.Id, "000000", Secret), CancellationToken.None);
 
-        result.Error.Should().Be(UserErrors.SecurityErrors.InvalidTotpCode);
+        result.Error.Should().Be(UserErrors.InvalidTotpCode);
         _user.IsTwoFactorEnabled.Should().BeFalse();
     }
 
@@ -70,7 +70,7 @@ public class Confirm2FASetupCommandHandlerTests
         var result = await _handler.Handle(new Confirm2FASetupCommand(_user.Id, ValidCode, Secret), CancellationToken.None);
 
         result.IsFailure.Should().BeTrue();
-        result.Error.Should().Be(UserErrors.SecurityErrors.TwoFactorAlreadyEnabled);
+        result.Error.Should().Be(UserErrors.TwoFactorAlreadyEnabled);
         // The original secret must not be overwritten by the failing attempt.
         _user.TwoFactorSecret.Should().Be("OTHERSECRET");
     }

@@ -31,7 +31,7 @@ namespace Application.Features.Users.Commands.Security.Confirm2FASetup
         public async Task<Result> Handle(Confirm2FASetupCommand command, CancellationToken ct)
         {
             var ipAddress = _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-            var user = await _userRepository.GetByIdAsync(command.UserId);
+            var user = await _userRepository.GetByIdAsync(command.UserId, ct);
 
             if (user is null)
                 return Result.Failure(UserErrors.NotFound);
@@ -54,7 +54,7 @@ namespace Application.Features.Users.Commands.Security.Confirm2FASetup
                     Succeeded: false,
                     FailureReason: "Invalid TOTP code entered during confirmation."
                 ), ct);
-                return Result.Failure(UserErrors.SecurityErrors.InvalidTotpCode);
+                return Result.Failure(UserErrors.InvalidTotpCode);
             }
             var enableResult = user.EnableTwoFactor(command.NewSecret);
             if (enableResult.IsFailure)

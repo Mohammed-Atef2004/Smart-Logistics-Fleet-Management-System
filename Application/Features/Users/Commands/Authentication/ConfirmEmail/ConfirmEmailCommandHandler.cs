@@ -31,7 +31,7 @@ namespace Application.Features.Users.Commands.Authentication.ConfirmEmail
         {
             var ipAddress = _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-            var user = await _userRepository.GetByIdAsync(command.UserId);
+            var user = await _userRepository.GetByIdAsync(command.UserId, ct);
             if (user is null)
                 return Result.Failure(UserErrors.NotFound);
 

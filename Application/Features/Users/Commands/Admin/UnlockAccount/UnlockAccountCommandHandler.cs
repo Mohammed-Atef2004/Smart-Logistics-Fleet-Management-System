@@ -17,10 +17,12 @@ namespace Application.Features.Users.Commands.Admin.UnlockAccount
 
         public async Task<Result> Handle(UnlockAccountCommand command, CancellationToken ct)
         {
-            var user = await _users.GetByIdAsync(command.UserId);
+            var user = await _users.GetByIdAsync(command.UserId, ct);
             if (user is null) return Result.Failure(UserErrors.NotFound);
 
-            user.UnlockAccount();
+            var result = user.UnlockAccount();
+            if (result.IsFailure) return result;
+
             _users.Update(user);
             await _uow.CompleteAsync(ct);
 

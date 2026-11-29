@@ -1,5 +1,4 @@
-﻿using Application.Features.Users.Commands.Authentication.VerifyTwoFactor;
-using Application.Common;
+﻿using Application.Common;
 using Application.Features.Users.Services;
 using Application.Common.Settings;
 using Domain.Users;
@@ -53,6 +52,11 @@ namespace Application.Features.Users.Commands.Authentication.ForgotPassword
                 return Result.Success();
             }
 
+            // Never leak account state: deleted or deactivated accounts get the
+            // same generic response as an unknown email and receive no mail.
+            if (user.IsDeleted || !user.IsActive)
+                return Result.Success();
+
             if (!user.IsEmailConfirmed) 
             {
                 var confirmToken = await _identityService.GenerateEmailConfirmationTokenAsync(user.IdentityId);
@@ -88,13 +92,27 @@ namespace Application.Features.Users.Commands.Authentication.ForgotPassword
 
                 return Result.Success();
             }
-            if (user.IsDeleted)
-                return Result.Success();
 
-            if (!user.IsActive)
+            string token;
+            try
+            {
+                token = await _identityService.GeneratePasswordResetTokenAsync(user.Email.Value, ct);
+            }
+            catch (InvalidOperationException)
+            {
+                // Orphaned domain user (the identity record is gone). Treat it
+                // like an unknown email instead of surfacing a 500.
+                await _auditService.LogAsync(new AuditEntry(
+                    ActorId: user.Id,
+                    Action: AuditActions.UserForgotPassword,
+                    EntityType: "User",
+                    EntityId: user.Id,
+                    IpAddress: _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString(),
+                    Succeeded: false,
+                    FailureReason: "Identity user not found."
+                ), ct);
                 return Result.Success();
-
-            var token = await _identityService.GeneratePasswordResetTokenAsync(user.Email.Value, ct);
+            }
 
             if (string.IsNullOrEmpty(token))
             {

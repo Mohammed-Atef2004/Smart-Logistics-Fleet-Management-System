@@ -16,7 +16,7 @@ namespace Application.Features.Users.Queries.GetUserById
 
         public async Task<Result<GetUserByIdResponse>> Handle(GetUserByIdQuery query, CancellationToken ct)
         {
-            var user = await _userRepository.GetByIdAsync(query.UserId);
+            var user = await _userRepository.GetByIdAsync(query.UserId, ct);
             if (user is null)
                 return Result<GetUserByIdResponse>.Failure(UserErrors.NotFound);
             var response = _mapper.Map<GetUserByIdResponse>(user);
