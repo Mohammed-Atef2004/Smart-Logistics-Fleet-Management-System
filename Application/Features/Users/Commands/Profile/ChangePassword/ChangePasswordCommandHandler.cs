@@ -1,5 +1,4 @@
-﻿using Application.Features.Users.Commands.Authentication.VerifyTwoFactor;
-using Application.Features.Users.Services;
+﻿using Application.Features.Users.Services;
 using Domain.Users;
 using Domain.Users.Errors;
 using Microsoft.AspNetCore.Http;
@@ -42,7 +41,7 @@ namespace Application.Features.Users.Commands.Profile.ChangePassword
         {
             var ipAddress = _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-            var user = await _userRepository.GetByIdAsync(command.UserId);
+            var user = await _userRepository.GetByIdAsync(command.UserId, ct);
             if (user is null)
                 return Result.Failure(UserErrors.NotFound);
 
@@ -53,7 +52,10 @@ namespace Application.Features.Users.Commands.Profile.ChangePassword
             var isPasswordValid = await _identityService.CheckPasswordAsync(user.Email.Value, command.CurrentPassword, ct);
             if (!isPasswordValid)
             {
-                user.RecordFailedLogin(ipAddress);
+                var failedAttempt = user.RecordFailedLogin(ipAddress);
+                if (failedAttempt.IsFailure)
+                    return failedAttempt;
+
                 _userRepository.Update(user);
                 await _unitOfWork.CompleteAsync(ct);
                 await _auditService.LogAsync(new AuditEntry(
@@ -79,11 +81,18 @@ namespace Application.Features.Users.Commands.Profile.ChangePassword
                         IpAddress: ipAddress,
                         Succeeded: false,
                         FailureReason: "Invalid 2FA code during password change."), ct);
-                    return Result.Failure(UserErrors.SecurityErrors.InvalidTotpCode);
+                    return Result.Failure(UserErrors.InvalidTotpCode);
                 }
             }
 
             var isPasswordReused = user.PasswordHashes.Any(h => _passwordHasher.VerifyPassword(command.NewPassword, h));
+
+            // Reject a reused password BEFORE touching the identity store so
+            // the two stores can never diverge on a failure.
+            var reuseCheck = user.EnsurePasswordIsNotReused(isPasswordReused);
+            if (reuseCheck.IsFailure)
+                return reuseCheck;
+
             var identityResult = await _identityService.ChangePasswordAsync(
                 user.IdentityId,command.CurrentPassword,
                 command.NewPassword,
@@ -93,7 +102,7 @@ namespace Application.Features.Users.Commands.Profile.ChangePassword
             {
                 await _auditService.LogAsync(new AuditEntry(
                     ActorId: user.Id,
-                    Action: AuditActions.UserResetPassword,
+                    Action: AuditActions.UserChangePassword,
                     EntityType: "User",
                     EntityId: user.Id,
                     IpAddress: ipAddress,
@@ -105,9 +114,9 @@ namespace Application.Features.Users.Commands.Profile.ChangePassword
 
             var newHash = _passwordHasher.HashPassword(command.NewPassword);
 
-            // RecordPasswordChange rejects reused passwords, updates the
-            // history, sets PasswordChangedAt and raises the domain event.
-            var recordResult = user.RecordPasswordChange(newHash, isPasswordReused);
+            // RecordPasswordChange updates the history, sets PasswordChangedAt
+            // and raises the domain event. Reuse was already rejected above.
+            var recordResult = user.RecordPasswordChange(newHash, isPasswordReused: false);
             if (recordResult.IsFailure)
                 return recordResult;
 

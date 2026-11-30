@@ -51,11 +51,14 @@ namespace Application.Features.Users.Commands.Authentication.VerifyTwoFactorLogi
 
             // 2FA must actually be enabled for this flow to be reachable.
             if (!user.IsTwoFactorEnabled || string.IsNullOrEmpty(user.TwoFactorSecret))
-                return Result<VerifyTwoFactorLoginResponse>.Failure(UserErrors.SecurityErrors.TwoFactorNotEnabled);
+                return Result<VerifyTwoFactorLoginResponse>.Failure(UserErrors.TwoFactorNotEnabled);
 
             if (!_totpService.Verify(user.TwoFactorSecret, command.TotpCode))
             {
-                user.RecordFailedLogin(ipAddress);
+                var failedAttempt = user.RecordFailedLogin(ipAddress);
+                if (failedAttempt.IsFailure)
+                    return Result<VerifyTwoFactorLoginResponse>.Failure(failedAttempt.Error);
+
                 _userRepository.Update(user);
                 await _unitOfWork.CompleteAsync(ct);
 
@@ -68,7 +71,7 @@ namespace Application.Features.Users.Commands.Authentication.VerifyTwoFactorLogi
                     Succeeded: false,
                     FailureReason: "Invalid TOTP code provided."), ct);
 
-                return Result<VerifyTwoFactorLoginResponse>.Failure(UserErrors.SecurityErrors.InvalidTotpCode);
+                return Result<VerifyTwoFactorLoginResponse>.Failure(UserErrors.InvalidTotpCode);
             }
 
             var loginResult = user.RecordSuccessfulLogin(ipAddress);

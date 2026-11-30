@@ -158,7 +158,7 @@ public sealed class IdentityService : IIdentityService
         var result = await _userManager.ConfirmEmailAsync(user, token);
         return result.Succeeded
             ? Result.Success()
-            : Result.Failure(UserErrors.SecurityErrors.InvalidEmailToken);
+            : Result.Failure(UserErrors.InvalidEmailToken);
     }
 
     // =====================
@@ -178,7 +178,7 @@ public sealed class IdentityService : IIdentityService
         if (user is null) return Result.Failure(UserErrors.NotFound);
 
         var result = await _userManager.ChangeEmailAsync(user, newEmail, token);
-        if (!result.Succeeded) return Result.Failure(UserErrors.SecurityErrors.InvalidEmailToken);
+        if (!result.Succeeded) return Result.Failure(UserErrors.InvalidEmailToken);
 
         return Result.Success();
     }

@@ -97,6 +97,14 @@ public sealed class TokenService : ITokenService
         if (user is null || user.RefreshTokenExpiryTime <= DateTime.UtcNow)
             return null;
 
+        // Defence in depth: a still-valid refresh token must not resurrect a
+        // deactivated or deleted account.
+        var domainUserIsUsable = await _db.Users
+            .AnyAsync(u => u.Id == user.DomainUserId && u.IsActive && !u.IsDeleted, ct);
+
+        if (!domainUserIsUsable)
+            return null;
+
         var newTokenValue = GenerateSecureToken();
 
         // Resolve the real role from the database instead of a hardcoded "User"
@@ -113,7 +121,13 @@ public sealed class TokenService : ITokenService
         user.RefreshToken = newTokenValue;
         user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(_options.RefreshTokenDays);
 
-        await _userManager.UpdateAsync(user);
+        var updateResult = await _userManager.UpdateAsync(user);
+        if (!updateResult.Succeeded)
+        {
+            throw new InvalidOperationException(
+                "Failed to persist the rotated refresh token: " +
+                string.Join(" | ", updateResult.Errors.Select(e => e.Description)));
+        }
 
         return new TokenPair(
             AccessToken: GenerateAccessToken(claims),
@@ -135,7 +149,7 @@ public sealed class TokenService : ITokenService
 
         if (!result.Succeeded)
         {
-            throw new Exception("Failed to revoke refresh token.");
+            throw new InvalidOperationException("Failed to revoke refresh token.");
         }
     }
 

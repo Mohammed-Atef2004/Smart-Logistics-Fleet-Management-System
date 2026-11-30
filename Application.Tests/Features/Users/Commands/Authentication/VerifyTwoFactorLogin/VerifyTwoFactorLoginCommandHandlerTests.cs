@@ -69,7 +69,7 @@ public class VerifyTwoFactorLoginCommandHandlerTests
 
         var result = await _handler.Handle(new VerifyTwoFactorLoginCommand(user.Id, "000000"), CancellationToken.None);
 
-        result.Error.Should().Be(UserErrors.SecurityErrors.InvalidTotpCode);
+        result.Error.Should().Be(UserErrors.InvalidTotpCode);
         user.FailedLoginAttempts.Should().Be(1);
     }
 
@@ -100,7 +100,7 @@ public class VerifyTwoFactorLoginCommandHandlerTests
         var result = await _handler.Handle(new VerifyTwoFactorLoginCommand(user.Id, ValidCode), CancellationToken.None);
 
         result.IsFailure.Should().BeTrue();
-        result.Error.Should().Be(UserErrors.SecurityErrors.AccountLocked);
+        result.Error.Should().Be(UserErrors.AccountLocked);
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class VerifyTwoFactorLoginCommandHandlerTests
 
         var result = await _handler.Handle(new VerifyTwoFactorLoginCommand(user.Id, ValidCode), CancellationToken.None);
 
-        result.Error.Should().Be(UserErrors.SecurityErrors.TwoFactorNotEnabled);
+        result.Error.Should().Be(UserErrors.TwoFactorNotEnabled);
     }
 
     [Fact]

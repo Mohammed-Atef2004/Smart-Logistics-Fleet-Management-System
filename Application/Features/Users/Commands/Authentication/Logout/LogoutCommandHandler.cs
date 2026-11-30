@@ -1,4 +1,6 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using Application.Features.Users.Services;
+using Domain.Users.Errors;
+using Microsoft.AspNetCore.Http;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 
@@ -8,15 +10,18 @@ public sealed class LogoutCommandHandler : IRequestHandler<LogoutCommand, Result
 {
     private readonly ITokenService _tokenService;
     private readonly ITokenBlacklistService _blacklist;
+    private readonly IAuditService _auditService;
     private readonly IHttpContextAccessor _httpContextAccessor;
 
     public LogoutCommandHandler(
         ITokenService tokenService,
         ITokenBlacklistService blacklist,
+        IAuditService auditService,
         IHttpContextAccessor httpContextAccessor)
     {
         _tokenService = tokenService;
         _blacklist = blacklist;
+        _auditService = auditService;
         _httpContextAccessor = httpContextAccessor;
     }
 
@@ -30,7 +35,7 @@ public sealed class LogoutCommandHandler : IRequestHandler<LogoutCommand, Result
                          ?? user?.Claims.FirstOrDefault(c => c.Type == "sub")?.Value;
 
         if (string.IsNullOrEmpty(identityId))
-            return Result.Failure(new Error("Auth.Error", "User Identity not found in Security Context."));
+            return Result.Failure(UserErrors.NotAuthenticated);
 
         // Get the JTI to add it to the blacklist
         var jti = user?.FindFirst(JwtRegisteredClaimNames.Jti)?.Value;
@@ -54,6 +59,19 @@ public sealed class LogoutCommandHandler : IRequestHandler<LogoutCommand, Result
 
         // 2. Remove the refresh token from the database
         await _tokenService.RevokeRefreshTokenAsync(identityId, ct);
+
+        // 3. Audit the logout.
+        var domainUserId = user?.FindFirst("domain_user_id")?.Value;
+        if (Guid.TryParse(domainUserId, out var actorId))
+        {
+            await _auditService.LogAsync(new AuditEntry(
+                ActorId: actorId,
+                Action: AuditActions.UserLogout,
+                EntityType: "User",
+                EntityId: actorId,
+                IpAddress: _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString(),
+                Succeeded: true), ct);
+        }
 
         return Result.Success();
     }

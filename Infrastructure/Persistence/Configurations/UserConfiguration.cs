@@ -42,9 +42,8 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         // ========================
         builder.Property(u => u.PhoneNumber)
             .HasConversion(
-                phone => phone.Value,
-                value => PhoneNumber.FromDatabase(value)
-            )
+                phone => phone == null ? null : phone.Value,
+                value => string.IsNullOrWhiteSpace(value) ? null : PhoneNumber.FromDatabase(value!))
             .HasColumnName("PhoneNumber");
 
         // ========================
@@ -70,6 +69,12 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
 
         builder.HasIndex(u => u.IdentityId)
             .IsUnique();
+
+        // Soft-delete timestamp lives on Entity<TId>. It is mapped to the
+        // historical "DeletedAt" column so existing rows keep their value;
+        // the duplicate "DeletedAtUtc" column is no longer used.
+        builder.Property(u => u.DeletedAtUtc)
+            .HasColumnName("DeletedAt");
 
         // ========================
         // Password History (field-only property)

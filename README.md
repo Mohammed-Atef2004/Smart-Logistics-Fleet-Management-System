@@ -467,7 +467,7 @@ SLFMS/
 │   └── Users/
 │
 ├── Infrastructure/
-│   ├── Presistence/
+│   ├── Persistence/
 │   │   ├── Configurations/   # EF Core fluent configs per aggregate
 │   │   └── Interceptors/     # DomainEventInterceptor, SoftDeleteInterceptor
 │   ├── Repositories/         # One repository per aggregate root
@@ -501,27 +501,47 @@ git clone https://github.com/Mohammed-Atef2004/Smart-Logistics-Fleet-Management-
 
 ### Configure
 
-Update `appsettings.Development.json` with your:
+Never commit secrets. The API reads configuration from `appsettings.json`,
+environment variables, and — in development — .NET user secrets (the API
+project already declares a `UserSecretsId`).
+
+```bash
+cd API
+
+# Required: JWT signing key (HS256 requires at least 32 characters)
+dotnet user-secrets set "Jwt:SecretKey" "<long-random-value>"
+
+# Optional: SMTP credentials for confirmation / reset emails
+dotnet user-secrets set "EmailSettings:Email" "you@gmail.com"
+dotnet user-secrets set "EmailSettings:Password" "<app-password>"
+```
+
+Production uses environment variables instead: `Jwt__SecretKey`,
+`EmailSettings__Password`, `ConnectionStrings__DefaultConnection`, and so on.
+
+The non-secret defaults live in `API/appsettings.json`:
 
 ```json
 {
   "ConnectionStrings": {
     "DefaultConnection": "Server=...;Database=SLFMS;..."
   },
-  "JwtSettings": {
-    "SecretKey": "...",
-    "Issuer": "...",
-    "Audience": "...",
-    "ExpiryMinutes": 60
+  "Jwt": {
+    "Issuer": "SLFMS-API",
+    "Audience": "SLFMS-Client",
+    "AccessTokenMinutes": 15,
+    "RefreshTokenDays": 7
   },
   "EmailSettings": {
-    "Host": "...",
-    "Port": 587,
-    "Username": "...",
-    "Password": "..."
+    "Host": "smtp.gmail.com",
+    "Port": 587
   }
 }
 ```
+
+> The API fails fast at startup if `Jwt:SecretKey` is missing or shorter than
+> 32 characters, instead of throwing an opaque `ArgumentNullException` on the
+> first authenticated request.
 
 ### Apply Migrations
 

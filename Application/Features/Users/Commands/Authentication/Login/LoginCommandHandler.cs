@@ -1,5 +1,4 @@
-﻿using Application.Features.Users.Commands.Authentication.VerifyTwoFactor;
-using Application.Common;
+﻿using Application.Common;
 using Application.Features.Users.Services;
 using Application.Common.Settings;
 using Domain.Users;
@@ -7,7 +6,6 @@ using Domain.Users.Errors;
 using Domain.Users.ValueObjects;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
-using System.Security.Claims;
 using System.Text;
 
 namespace Application.Features.Users.Commands.Authentication.Login
@@ -93,7 +91,10 @@ namespace Application.Features.Users.Commands.Authentication.Login
 
             if (!passwordValid)
             {
-                user.RecordFailedLogin(ipAddress);
+                var failedAttempt = user.RecordFailedLogin(ipAddress);
+                if (failedAttempt.IsFailure)
+                    return Result<LoginResponse>.Failure(failedAttempt.Error);
+
                 _userRepository.Update(user);
                 await _unitOfWork.CompleteAsync(ct);
 

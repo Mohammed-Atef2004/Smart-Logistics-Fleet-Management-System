@@ -19,6 +19,6 @@ namespace  Domain.Users.Rules
             => _isPasswordReused = isPasswordReused;
 
         public bool IsBroken() => _isPasswordReused;
-        public Error Error => SecurityErrors.PasswordAlreadyUsed;
+        public Error Error => PasswordAlreadyUsed;
     }
 }

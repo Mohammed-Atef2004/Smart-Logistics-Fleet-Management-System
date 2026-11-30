@@ -18,9 +18,18 @@ namespace Application.Features.Users.Commands.Security.Setup2FA
 
         public async Task<Result<Setup2FAResponse>> Handle(Setup2FACommand command, CancellationToken ct)
         {
-            var user = await _userRepository.GetByIdAsync(command.UserId);
+            var user = await _userRepository.GetByIdAsync(command.UserId, ct);
             if (user is null)
                 return Result<Setup2FAResponse>.Failure(UserErrors.NotFound);
+
+            var availabilityResult = user.CheckAvailability();
+            if (availabilityResult.IsFailure)
+                return Result<Setup2FAResponse>.Failure(availabilityResult.Error);
+
+            // Re-running setup while 2FA is active would silently invalidate the
+            // authenticator the user already configured.
+            if (user.IsTwoFactorEnabled)
+                return Result<Setup2FAResponse>.Failure(UserErrors.TwoFactorAlreadyEnabled);
 
             var secret = _totpService.GenerateSecret();
 

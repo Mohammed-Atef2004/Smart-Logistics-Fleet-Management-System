@@ -17,7 +17,7 @@ public class UserTests
 {
     private static User CreateUser(
         string identityId = "identity-1",
-        UserRole role = UserRole.Student,
+        UserRole role = UserRole.Customer,
         string email = "user@example.com",
         string username = "username")
     {
@@ -49,7 +49,7 @@ public class UserTests
         result.IsSuccess.Should().BeTrue();
         result.Value.IsEmailConfirmed.Should().BeFalse();
         result.Value.IsActive.Should().BeTrue();
-        result.Value.Role.Should().Be(UserRole.Student);
+        result.Value.Role.Should().Be(UserRole.Customer);
         result.Value.DomainEvents.Should().Contain(e => e is UserRegisteredDomainEvent);
     }
 
@@ -149,7 +149,7 @@ public class UserTests
             user.RecordFailedLogin("1.1.1.1");
 
         user.LockedUntil.Should().NotBeNull();
-        user.CheckAvailability().Error.Should().Be(UserErrors.SecurityErrors.AccountLocked);
+        user.CheckAvailability().Error.Should().Be(UserErrors.AccountLocked);
         user.DomainEvents.Should().Contain(e => e is UserAccountLockedDomainEvent);
     }
 
@@ -220,7 +220,7 @@ public class UserTests
         var result = user.EnableTwoFactor("OTHERSECRET");
 
         result.IsFailure.Should().BeTrue();
-        result.Error.Should().Be(UserErrors.SecurityErrors.TwoFactorAlreadyEnabled);
+        result.Error.Should().Be(UserErrors.TwoFactorAlreadyEnabled);
     }
 
     [Fact]
@@ -231,7 +231,7 @@ public class UserTests
         var result = user.EnableTwoFactor("");
 
         result.IsFailure.Should().BeTrue();
-        result.Error.Should().Be(UserErrors.SecurityErrors.InvalidTwoFactorSecret);
+        result.Error.Should().Be(UserErrors.InvalidTwoFactorSecret);
         user.IsTwoFactorEnabled.Should().BeFalse();
     }
 
@@ -257,7 +257,7 @@ public class UserTests
         var result = user.DisableTwoFactor();
 
         result.IsFailure.Should().BeTrue();
-        result.Error.Should().Be(UserErrors.SecurityErrors.TwoFactorNotEnabled);
+        result.Error.Should().Be(UserErrors.TwoFactorNotEnabled);
     }
 
     // ───────────────────────── Password history ─────────────────────────
@@ -283,7 +283,7 @@ public class UserTests
         var result = user.RecordPasswordChange("hash-1", isPasswordReused: true);
 
         result.IsFailure.Should().BeTrue();
-        result.Error.Should().Be(UserErrors.SecurityErrors.PasswordAlreadyUsed);
+        result.Error.Should().Be(UserErrors.PasswordAlreadyUsed);
         user.PasswordHashes.Should().BeEmpty();
     }
 
@@ -363,6 +363,18 @@ public class UserTests
         result.Error.Should().Be(UserErrors.CannotAssignSuperAdminRole);
     }
 
+    [Fact]
+    public void CanChangeRole_WhenValid_ShouldNotMutateState()
+    {
+        var user = CreateUser();
+
+        var result = user.CanChangeRole(UserRole.Dispatcher);
+
+        result.IsSuccess.Should().BeTrue();
+        user.Role.Should().Be(UserRole.Customer);
+        user.DomainEvents.Should().NotContain(e => e is UserRoleChangedDomainEvent);
+    }
+
     // ───────────────────────── Lifecycle ─────────────────────────
 
     [Fact]
@@ -400,7 +412,7 @@ public class UserTests
         result.IsSuccess.Should().BeTrue();
         user.IsDeleted.Should().BeTrue();
         user.IsActive.Should().BeFalse();
-        user.DeletedAt.Should().NotBeNull();
+        user.DeletedAtUtc.Should().NotBeNull();
         user.CheckAvailability().Error.Should().Be(UserErrors.AccountDeleted);
     }
 
@@ -413,5 +425,97 @@ public class UserTests
 
         result.IsFailure.Should().BeTrue();
         result.Error.Should().Be(UserErrors.CannotDeleteSuperAdmin);
+    }
+
+    [Fact]
+    public void Delete_Twice_ShouldFail()
+    {
+        var user = CreateUser();
+        user.Delete("first");
+
+        var result = user.Delete("second");
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(UserErrors.AlreadyDeleted);
+    }
+
+    // ───────────────────────── Password reuse guard ─────────────────────────
+
+    [Fact]
+    public void EnsurePasswordIsNotReused_WhenReused_ShouldFail_WithoutMutatingHistory()
+    {
+        var user = CreateUser();
+
+        var result = user.EnsurePasswordIsNotReused(isPasswordReused: true);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(UserErrors.PasswordAlreadyUsed);
+        user.PasswordHashes.Should().BeEmpty();
+        user.PasswordChangedAt.Should().BeNull();
+    }
+
+    [Fact]
+    public void EnsurePasswordIsNotReused_WhenNotReused_ShouldSucceed()
+    {
+        var user = CreateUser();
+
+        user.EnsurePasswordIsNotReused(isPasswordReused: false).IsSuccess.Should().BeTrue();
+    }
+
+    // ───────────────────────── Lockout expiry ─────────────────────────
+
+    [Fact]
+    public void RecordFailedLogin_AfterLockExpires_ShouldStartFreshWindow()
+    {
+        var user = CreateUser();
+        var start = DateTime.UtcNow;
+        for (var i = 0; i < AccountLockoutRule.MaxFailedAttempts; i++)
+            user.RecordFailedLogin("1.1.1.1", start);
+
+        user.LockedUntil.Should().NotBeNull();
+
+        // 16 minutes later the lock has expired.
+        var result = user.RecordFailedLogin("1.1.1.1", start.AddMinutes(16));
+
+        result.IsSuccess.Should().BeTrue();
+        user.FailedLoginAttempts.Should().Be(1);
+        user.LockedUntil.Should().BeNull();
+    }
+
+    [Fact]
+    public void RecordFailedLogin_WhileLocked_ShouldNotGrowCounter()
+    {
+        var user = CreateUser();
+        var start = DateTime.UtcNow;
+        for (var i = 0; i < AccountLockoutRule.MaxFailedAttempts; i++)
+            user.RecordFailedLogin("1.1.1.1", start);
+
+        user.RecordFailedLogin("1.1.1.1", start.AddMinutes(1));
+
+        user.FailedLoginAttempts.Should().Be(AccountLockoutRule.MaxFailedAttempts);
+    }
+
+    // ───────────────────────── Account usability ─────────────────────────
+
+    [Fact]
+    public void EnsureAccountIsUsable_WhenDeactivated_ShouldFail()
+    {
+        var user = CreateUser();
+        user.Deactivate("test");
+
+        user.EnsureAccountIsUsable().Error.Should().Be(UserErrors.Deactivated);
+    }
+
+    [Fact]
+    public void EnsureAccountIsUsable_WhenLocked_ShouldSucceed()
+    {
+        var user = CreateUser();
+        for (var i = 0; i < AccountLockoutRule.MaxFailedAttempts; i++)
+            user.RecordFailedLogin("1.1.1.1");
+
+        // A password reset may still proceed for a locked account; only the
+        // login itself is blocked by the lockout.
+        user.EnsureAccountIsUsable().IsSuccess.Should().BeTrue();
+        user.CheckAvailability().IsFailure.Should().BeTrue();
     }
 }

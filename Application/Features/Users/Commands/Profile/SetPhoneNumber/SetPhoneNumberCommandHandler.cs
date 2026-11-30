@@ -1,5 +1,4 @@
-﻿using Application.Features.Users.Commands.Authentication.VerifyTwoFactor;
-using Application.Features.Users.Services;
+﻿using Application.Features.Users.Services;
 using Domain.Users;
 using Domain.Users.Errors;
 using Microsoft.AspNetCore.Http;
@@ -34,7 +33,7 @@ namespace Application.Features.Users.Commands.Profile.SetPhoneNumber
         public async Task<Result> Handle(SetPhoneNumberCommand command, CancellationToken ct)
         {
             var ipAddress = _httpContextAccessor.HttpContext?.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-            var user = await _userRepository.GetByIdAsync(command.UserId);
+            var user = await _userRepository.GetByIdAsync(command.UserId, ct);
             if (user is null) 
                 return Result.Failure(UserErrors.NotFound);
 
@@ -45,7 +44,10 @@ namespace Application.Features.Users.Commands.Profile.SetPhoneNumber
             var isPasswordValid = await _identityService.CheckPasswordAsync(user.Email.Value, command.CurrentPassword, ct);
             if (!isPasswordValid)
             {
-                user.RecordFailedLogin(ipAddress);
+                var failedAttempt = user.RecordFailedLogin(ipAddress);
+                if (failedAttempt.IsFailure)
+                    return failedAttempt;
+
                 _userRepository.Update(user);
                 await _unitOfWork.CompleteAsync(ct);
                 await _auditService.LogAsync(new AuditEntry(
@@ -70,7 +72,7 @@ namespace Application.Features.Users.Commands.Profile.SetPhoneNumber
                         IpAddress: ipAddress,
                         Succeeded: false,
                         FailureReason: "2FA verification failed during phone number change."), ct);
-                    return Result.Failure(UserErrors.SecurityErrors.InvalidTotpCode);
+                    return Result.Failure(UserErrors.InvalidTotpCode);
                 }
             }
 

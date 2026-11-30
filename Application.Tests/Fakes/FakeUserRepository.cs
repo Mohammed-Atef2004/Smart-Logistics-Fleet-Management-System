@@ -38,6 +38,10 @@ public sealed class FakeUserRepository : IUserRepository
     public Task<bool> ExistsByUsernameAsync(Username username, CancellationToken ct = default)
         => Task.FromResult(_users.Values.Any(u => u.Username.Value == username.Value));
 
+    public Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<User>>(
+            _users.Values.Where(u => u.Role == role && !u.IsDeleted).ToList());
+
     public Task AddAsync(User entity)
     {
         _users[entity.Id] = entity;

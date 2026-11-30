@@ -1,4 +1,4 @@
-using Domain.Common.Domain.Common;
+using Domain.Common;
 using  Domain.SharedKernel;
 using  Domain.Users.Errors;
 using System.Text.RegularExpressions;
@@ -9,7 +9,7 @@ public sealed class FullName : ValueObject
 {
     public const int MaxLength = 100;
 
-    // letters (Unicode), hyphens, apostrophes — no digits or symbols
+    // letters (Unicode), hyphens, apostrophes ï¿½ no digits or symbols
     private static readonly Regex NameRegex = new(
         @"^[\p{L}\s'\-]+$",
         RegexOptions.Compiled,

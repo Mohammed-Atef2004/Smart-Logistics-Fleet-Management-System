@@ -19,7 +19,7 @@ namespace Application.Features.Users.Commands.Admin.ReActivate
 
         public async Task<Result> Handle(ReactivateUserCommand command, CancellationToken ct)
         {
-            var user = await _users.GetByIdAsync(command.UserId);
+            var user = await _users.GetByIdAsync(command.UserId, ct);
             if (user is null) return Result.Failure(UserErrors.NotFound);
 
             var result = user.Reactivate();
