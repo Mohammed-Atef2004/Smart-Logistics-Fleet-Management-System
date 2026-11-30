@@ -1,0 +1,196 @@
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { AuthService } from '../../core/services/auth.service';
+import { ToastService } from '../../core/services/toast.service';
+import { parseApiError } from '../../core/utils/error-parser';
+import { AuthLayoutComponent } from './auth-layout.component';
+
+@Component({
+  selector: 'app-login',
+  standalone: true,
+  imports: [FormsModule, RouterLink, AuthLayoutComponent],
+  template: `
+    <app-auth-layout>
+      @if (!twoFactorUserId()) {
+        <div class="auth-head">
+          <h2>Sign in to SLFMS</h2>
+          <p>Enter your credentials to access the fleet &amp; logistics dashboard.</p>
+        </div>
+
+        @if (errorMsg()) {
+          <div class="alert alert-danger">{{ errorMsg() }}</div>
+        }
+
+        <form (ngSubmit)="submitLogin()" class="auth-form">
+          <div class="form-field">
+            <label for="email">Email Address</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              required
+              [(ngModel)]="email"
+              placeholder="operator@slfms.com"
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="password">Password</label>
+            <input
+              id="password"
+              name="password"
+              type="password"
+              required
+              [(ngModel)]="password"
+              placeholder="••••••••"
+            />
+          </div>
+
+          <div class="row-between">
+            <a routerLink="/auth/forgot-password">Forgot password?</a>
+          </div>
+
+          <button type="submit" class="btn btn-primary full-btn" [disabled]="loading()">
+            {{ loading() ? 'Signing in...' : 'Sign In' }}
+          </button>
+        </form>
+
+        <div class="auth-foot">
+          Don't have an account? <a routerLink="/auth/register">Create account</a>
+        </div>
+      } @else {
+        <div class="auth-head">
+          <h2>Two-Factor Verification</h2>
+          <p>Enter the 6-digit TOTP code from your authenticator app.</p>
+        </div>
+
+        @if (errorMsg()) {
+          <div class="alert alert-danger">{{ errorMsg() }}</div>
+        }
+
+        <form (ngSubmit)="submitTwoFactor()" class="auth-form">
+          <div class="form-field">
+            <label for="totpCode">Authenticator Code</label>
+            <input
+              id="totpCode"
+              name="totpCode"
+              type="text"
+              maxlength="6"
+              required
+              [(ngModel)]="totpCode"
+              placeholder="123456"
+              class="mono totp-input"
+            />
+          </div>
+
+          <button type="submit" class="btn btn-primary full-btn" [disabled]="loading()">
+            {{ loading() ? 'Verifying...' : 'Verify & Sign In' }}
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-secondary full-btn"
+            (click)="twoFactorUserId.set(null); errorMsg.set('')"
+          >
+            Back to Login
+          </button>
+        </form>
+      }
+    </app-auth-layout>
+  `,
+  styles: [`
+    .auth-head {
+      margin-bottom: 22px;
+      h2 { margin: 0 0 6px; font-size: 21px; font-weight: 700; }
+      p { margin: 0; color: var(--text-secondary); font-size: 13.5px; }
+    }
+    .auth-form {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .row-between {
+      display: flex;
+      justify-content: flex-end;
+      font-size: 13px;
+    }
+    .full-btn {
+      width: 100%;
+      height: 40px;
+    }
+    .auth-foot {
+      margin-top: 20px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+    .totp-input {
+      font-size: 20px;
+      letter-spacing: 0.35em;
+      text-align: center;
+    }
+  `]
+})
+export class LoginComponent {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly toast = inject(ToastService);
+
+  email = '';
+  password = '';
+  totpCode = '';
+
+  readonly loading = signal(false);
+  readonly errorMsg = signal('');
+  readonly twoFactorUserId = signal<string | null>(null);
+
+  submitLogin(): void {
+    this.errorMsg.set('');
+    this.loading.set(true);
+
+    this.auth.login({ email: this.email.trim(), password: this.password }).subscribe({
+      next: (res) => {
+        this.loading.set(false);
+        if (!res.isSuccess || !res.value) {
+          this.errorMsg.set(res.error?.message || 'Login failed.');
+          return;
+        }
+        if (res.value.requiresTwoFactor) {
+          this.twoFactorUserId.set(res.value.userId);
+          return;
+        }
+        this.toast.success('Welcome back', 'Signed in successfully.');
+        this.router.navigate(['/dashboard']);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.errorMsg.set(parseApiError(err, 'Invalid email or password.'));
+      }
+    });
+  }
+
+  submitTwoFactor(): void {
+    const userId = this.twoFactorUserId();
+    if (!userId) return;
+
+    this.errorMsg.set('');
+    this.loading.set(true);
+
+    this.auth.verifyTwoFactorLogin({ userId, totpCode: this.totpCode.trim() }).subscribe({
+      next: (res) => {
+        this.loading.set(false);
+        if (!res.isSuccess) {
+          this.errorMsg.set(res.error?.message || 'Invalid verification code.');
+          return;
+        }
+        this.toast.success('Verified', '2FA verification succeeded.');
+        this.router.navigate(['/dashboard']);
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.errorMsg.set(parseApiError(err, 'Verification failed.'));
+      }
+    });
+  }
+}

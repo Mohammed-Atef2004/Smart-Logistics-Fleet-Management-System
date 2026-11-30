@@ -1,0 +1,279 @@
+import { CurrencyPipe, DatePipe } from '@angular/common';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ClaimDto } from '../../core/models/api.models';
+import { ClaimsService } from '../../core/services/api/claims.service';
+import { ToastService } from '../../core/services/toast.service';
+import { parseApiError } from '../../core/utils/error-parser';
+import { AppIconComponent } from '../../shared/components/app-icon.component';
+import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+
+@Component({
+  selector: 'app-claim-detail',
+  standalone: true,
+  imports: [FormsModule, RouterLink, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
+  template: `
+    <div class="page-header">
+      <div>
+        <a routerLink="/claims" class="back-link">
+          <app-icon name="arrow-left" [size]="15" /> Back to Claims
+        </a>
+        @if (claim(); as c) {
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+            <h1 class="mono">{{ c.claimNumber }}</h1>
+            <app-status-badge [status]="c.status" />
+          </div>
+          <p class="mono">Claim ID: {{ c.id }}</p>
+        } @else {
+          <h1>Claim Review</h1>
+        }
+      </div>
+
+      @if (claim(); as c) {
+        <div class="header-actions">
+          @if (c.status === 'Submitted') {
+            <button type="button" class="btn btn-primary" (click)="startReview()">Start Review</button>
+          }
+          @if (c.status === 'UnderReview' || c.status === 'Submitted') {
+            <button type="button" class="btn btn-success" (click)="openApprove(c)">Approve</button>
+            <button type="button" class="btn btn-danger" (click)="showReject.set(true)">Reject</button>
+          }
+          @if (c.status === 'Approved') {
+            <button type="button" class="btn btn-primary" (click)="processPayment()">Process Payout</button>
+          }
+        </div>
+      }
+    </div>
+
+    @if (errorMsg()) {
+      <div class="alert alert-danger">{{ errorMsg() }}</div>
+    }
+
+    @if (claim(); as c) {
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-top"><span>Claimed Amount</span></div>
+          <div class="stat-value">{{ c.claimAmount | currency: c.claimCurrency }}</div>
+          <div class="stat-sub">Submitted {{ c.submittedAt | date: 'mediumDate' }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-top"><span>Approved Amount</span></div>
+          <div class="stat-value">
+            {{ c.approvedAmount != null ? (c.approvedAmount | currency: c.approvedCurrency || c.claimCurrency) : '—' }}
+          </div>
+          <div class="stat-sub">Reviewed: {{ c.reviewedAt ? (c.reviewedAt | date: 'short') : 'Pending' }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-top"><span>Payout Status</span></div>
+          <div class="stat-value"><app-status-badge [status]="c.status" /></div>
+          <div class="stat-sub">Processed: {{ c.processedAt ? (c.processedAt | date: 'short') : '—' }}</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header"><h2>Claim Details</h2></div>
+        <div class="card-body detail-grid">
+          <div class="kv-item">
+            <span class="kv-label">Shipment</span>
+            <span class="kv-value">
+              <a [routerLink]="['/shipments', c.shipmentId]" class="mono">{{ c.shipmentId }}</a>
+            </span>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">Customer ID</span>
+            <span class="kv-value mono">{{ c.customerId }}</span>
+          </div>
+          <div class="kv-item" style="grid-column:1/-1">
+            <span class="kv-label">Description</span>
+            <span class="kv-value">{{ c.description }}</span>
+          </div>
+          @if (c.rejectionReason) {
+            <div class="kv-item" style="grid-column:1/-1">
+              <span class="kv-label">Rejection Reason</span>
+              <span class="kv-value" style="color:var(--danger)">{{ c.rejectionReason }}</span>
+            </div>
+          }
+          @if (c.document) {
+            <div class="kv-item" style="grid-column:1/-1">
+              <span class="kv-label">Supporting Document</span>
+              <span class="kv-value">
+                <a [href]="c.document.fileUrl" target="_blank" rel="noopener">{{ c.document.fileName }}</a>
+                ({{ c.document.contentType }}, {{ c.document.fileSizeBytes }} bytes)
+              </span>
+            </div>
+          }
+        </div>
+      </div>
+
+      @if (c.items.length > 0) {
+        <div class="card">
+          <div class="card-header"><h2>Claim Items ({{ c.items.length }})</h2></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th>Unit Value</th>
+                  <th>Qty</th>
+                  <th>Total Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of c.items; track item.id) {
+                  <tr>
+                    <td>{{ item.description }}</td>
+                    <td class="tabular">{{ item.unitValue | currency: item.currency }}</td>
+                    <td class="tabular">{{ item.quantity }}</td>
+                    <td class="tabular"><strong>{{ item.totalValue | currency: item.currency }}</strong></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    }
+
+    @if (showApprove()) {
+      <div class="modal-backdrop" (click)="showApprove.set(false)">
+        <div class="modal-panel" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Approve Claim</h3>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="showApprove.set(false)">
+              <app-icon name="x" [size]="16" />
+            </button>
+          </div>
+          <form (ngSubmit)="approve()">
+            <div class="modal-body form-grid">
+              <div class="form-field">
+                <label>Approved Amount</label>
+                <input name="appAmt" type="number" step="0.01" required [(ngModel)]="approveForm.approvedAmount" />
+              </div>
+              <div class="form-field">
+                <label>Currency</label>
+                <input name="appCurr" required [(ngModel)]="approveForm.currency" />
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" (click)="showApprove.set(false)">Cancel</button>
+              <button type="submit" class="btn btn-success">Approve Claim</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    }
+
+    @if (showReject()) {
+      <div class="modal-backdrop" (click)="showReject.set(false)">
+        <div class="modal-panel" (click)="$event.stopPropagation()">
+          <div class="modal-header">
+            <h3>Reject Claim</h3>
+            <button type="button" class="btn btn-ghost btn-sm" (click)="showReject.set(false)">
+              <app-icon name="x" [size]="16" />
+            </button>
+          </div>
+          <form (ngSubmit)="reject()">
+            <div class="modal-body">
+              <div class="form-field">
+                <label>Rejection Reason</label>
+                <textarea name="rejReason" required [(ngModel)]="rejectReason"></textarea>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-secondary" (click)="showReject.set(false)">Cancel</button>
+              <button type="submit" class="btn btn-danger">Reject Claim</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    }
+  `,
+  styles: [`
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+  `]
+})
+export class ClaimDetailComponent implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  private readonly api = inject(ClaimsService);
+  private readonly toast = inject(ToastService);
+
+  readonly claim = signal<ClaimDto | null>(null);
+  readonly errorMsg = signal('');
+  readonly showApprove = signal(false);
+  readonly showReject = signal(false);
+
+  claimId = '';
+  approveForm = { approvedAmount: 0, currency: 'USD' };
+  rejectReason = '';
+
+  ngOnInit(): void {
+    this.route.paramMap.subscribe((p) => {
+      this.claimId = p.get('id') ?? '';
+      if (this.claimId) this.load();
+    });
+  }
+
+  load(): void {
+    this.errorMsg.set('');
+    this.api.getById(this.claimId).subscribe({
+      next: (c) => this.claim.set(c),
+      error: (err) => this.errorMsg.set(parseApiError(err))
+    });
+  }
+
+  startReview(): void {
+    this.api.startReview(this.claimId).subscribe({
+      next: () => {
+        this.toast.info('Claim review started');
+        this.load();
+      },
+      error: (err) => this.toast.error('Failed', parseApiError(err))
+    });
+  }
+
+  openApprove(c: ClaimDto): void {
+    this.approveForm = { approvedAmount: c.claimAmount, currency: c.claimCurrency };
+    this.showApprove.set(true);
+  }
+
+  approve(): void {
+    this.api
+      .approve(this.claimId, Number(this.approveForm.approvedAmount), this.approveForm.currency)
+      .subscribe({
+        next: () => {
+          this.showApprove.set(false);
+          this.toast.success('Claim approved');
+          this.load();
+        },
+        error: (err) => this.toast.error('Approval failed', parseApiError(err))
+      });
+  }
+
+  reject(): void {
+    this.api.reject(this.claimId, this.rejectReason).subscribe({
+      next: () => {
+        this.showReject.set(false);
+        this.toast.warning('Claim rejected');
+        this.load();
+      },
+      error: (err) => this.toast.error('Rejection failed', parseApiError(err))
+    });
+  }
+
+  processPayment(): void {
+    this.api.processPayment(this.claimId).subscribe({
+      next: () => {
+        this.toast.success('Claim payout processed');
+        this.load();
+      },
+      error: (err) => this.toast.error('Payout failed', parseApiError(err))
+    });
+  }
+}

@@ -180,7 +180,7 @@
 - [ ] **2.4** Optimistic Concurrency:
   - [ ] `ShipmentConfiguration`: خلي `Version` عمود `rowversion` حقيقي (`.IsRowVersion()`)
   - [ ] كرر نفس الشيء لأي aggregate بيحتاجها (Payment, Invoice)
-  - [ ] اعمل `DbUpdateConcurrencyException` handling في ExceptionHandlingMiddleware → ترجّع **409 Conflict**
+  - [x] اعمل `DbUpdateConcurrencyException` handling في `GlobalExceptionHandler` (الـ `IExceptionHandler` الجديد) → ترجّع **409 Conflict**
 - [ ] **2.5** Idempotency للـ Payments: ProcessPayment يمنع الدفع المكرر بنفس الـ transaction reference
 
 **معيار النجاح:** لو الـ DB commit فشل، مفيش أي event handler اتنفذ. ولو حد عدّل Shipment قبل إنتك، بتشوف 409.
