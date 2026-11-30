@@ -253,6 +253,50 @@ Result suspendResult = driver.Suspend(reason);
 
 ---
 
+### Exception Handling
+
+Unexpected and infrastructure exceptions never reach the client raw. A single
+`IExceptionHandler` (`API/Exceptions/GlobalExceptionHandler.cs`) is registered as
+the outermost middleware with `app.UseExceptionHandler()` and writes
+[RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) Problem Details with
+`application/problem+json`:
+
+```json
+{
+  "type": "https://slfms.example/errors/validation",
+  "title": "Validation failed",
+  "status": 400,
+  "detail": "One or more validation errors occurred.",
+  "instance": "/api/Authentication/register",
+  "errors": {
+    "Password": ["Password must contain at least one special character (!?*.)."],
+    "Email": ["Invalid email format."]
+  },
+  "traceId": "00-...-..."
+}
+```
+
+Exception-to-status mapping lives in small `IExceptionMapping` classes, so a new
+exception type only needs a new mapping plus one registration line:
+
+| Exception | Status |
+|---|---|
+| `FluentValidation.ValidationException` | 400 (grouped `errors`) |
+| `ArgumentException`, `FormatException`, `JsonException`, `BadHttpRequestException` | 400 / status from the exception |
+| `KeyNotFoundException` | 404 |
+| `UnauthorizedAccessException` | 403 |
+| `DbUpdateConcurrencyException` | 409 |
+| `TimeoutException` | 504 |
+| Anything else | 500 (generic detail, no stack trace) |
+
+Expected client errors are logged at `Information`/`Warning` without a stack
+trace; unexpected errors are logged at `Error` with the full exception and the
+`traceId`, which is also returned to the client for correlation. The Developer
+Exception Page is intentionally not used, so Development and Production share
+the same safe contract.
+
+---
+
 ### Soft Delete & Audit Logging
 
 Implemented as cross-cutting infrastructure concerns via EF Core interceptors. Aggregates implement the relevant interfaces:
@@ -434,6 +478,7 @@ SLFMS/
 ├── API/
 │   ├── Controllers/          # AdminController, AuthenticationController,
 │   │                         # ShipmentController, VehicleController, ...
+│   ├── Exceptions/           # GlobalExceptionHandler + IExceptionMapping
 │   └── Middleware/           # BlacklistMiddleware
 │
 ├── Application/
@@ -484,9 +529,12 @@ SLFMS/
 │   ├── InventoryItemTests.cs
 │   └── InvoiceTests.cs
 │
-└── Architecture.Tests/
-    ├── LayerDependencyTests.cs        # 5 enforced layer rules (NetArchTest)
-    └── DomainEventInterceptorTests.cs # Post-commit event dispatch (SQLite in-memory)
+├── Architecture.Tests/
+│   ├── LayerDependencyTests.cs        # 5 enforced layer rules (NetArchTest)
+│   └── DomainEventInterceptorTests.cs # Post-commit event dispatch (SQLite in-memory)
+│
+└── API.Tests/
+    └── Exceptions/                    # GlobalExceptionHandler + TestServer pipeline
 ```
 
 ---

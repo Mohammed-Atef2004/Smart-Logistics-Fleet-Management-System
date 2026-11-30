@@ -1,0 +1,37 @@
+# SLFMS Frontend (Angular 22)
+
+Enterprise Angular frontend for **Smart Logistics & Fleet Management System (SLFMS)**, located alongside the `.NET 10` backend repository.
+
+## Implemented Modules
+
+- **Authentication & Security**: Login, TOTP 2FA verification, Register, Email Confirmation, Email Change Confirmation, Forgot/Reset Password
+- **Control Tower Dashboard**: Aggregated live KPIs across shipments, drivers, shifts, warehouses, inventory, invoices, payments, and pending claims
+- **Shipments**: Filterable shipment list, create shipment, full detail lifecycle (Add/Remove Package, Assign Carrier, Dispatch, Route Checkpoints, Update Address, Mark Delivered / Failed, Cancel)
+- **Vehicles**: Lookup by UUID, local workspace fleet registry, register vehicle, update operational status, fuel consumption logs, schedule/reschedule/complete maintenance, retire vehicle
+- **Drivers**: Roster list, hire driver, update profile & license, record trip ratings, assign/clear shifts, suspend, reactivate, terminate
+- **Shifts**: Filter by driver & status, create shift, start, reschedule, complete, abort, cancel
+- **Warehouses**: Facility list & details, add/remove storage locations, slot utilization, assign/unassign inventory items, update address, deactivate
+- **Inventory**: Stock list with reorder & out-of-stock health badges, create item, add/remove stock, adjust reorder threshold, update product info & weight, deactivate
+- **Invoices & Payments**: Draft/Issued/Paid/Cancelled invoices, add line items, issue/cancel, payment history & details, process payment (CreditCard / BankTransfer / Cash), issue refunds
+- **Insurance Claims**: Pending queue & status filter, submit claim with optional document metadata, start review, approve, reject, process payout
+- **Profile & 2FA**: View profile, update name/email/password/phone, generate TOTP QR code (`qrcode`) and enable/disable 2FA
+- **Admin Console** (`Admin` / `SuperAdmin`): Change user role, deactivate, reactivate, unlock account, soft delete
+
+## Running Locally
+
+1. Start the SLFMS backend API (HTTP profile on `http://localhost:5022`):
+   ```bash
+   cd ../Smart-Logistics-Fleet-Management-System
+   dotnet run --project API --launch-profile http
+   ```
+2. Start the Angular dev server (uses `proxy.conf.json` to forward `/api` to `http://localhost:5022`):
+   ```bash
+   npm start
+   ```
+3. Open `http://localhost:4200`.
+
+## Known Backend Contract Notes
+
+- `VehiclesController` currently exposes `GET /api/vehicles/{id}` and `POST /api/vehicles` without a `GET /api/vehicles` list endpoint; newly registered or looked-up vehicles are cached in `localStorage` for quick navigation.
+- `AdminController` exposes user action endpoints keyed by `userId` without a `GET /api/admin/users` list endpoint.
+- `WarehousesController.GetById`, `InventoryController.GetById`, and `InvoiceController` (`GetById`, `AddItem`, `Issue`, `Cancel`) bind strongly-typed IDs (`WarehouseId`, `InventoryItemId`, `InvoiceId`) from route/header without ASP.NET Core `TypeConverter`s, which may return `400 Bad Request` until the backend switches those route/header parameters to `Guid`.
