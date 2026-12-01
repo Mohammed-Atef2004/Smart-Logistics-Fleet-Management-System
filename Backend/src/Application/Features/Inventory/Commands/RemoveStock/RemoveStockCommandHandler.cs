@@ -1,12 +1,9 @@
 ﻿using Domain.Inventory;
 using Domain.Inventory.Errors;
 using Domain.Inventory.ValueObjects;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Inventory.RemoveStock
 {
-    // ──────────────────────────── Handler ────────────────────────────
-
     public sealed class RemoveStockCommandHandler : IRequestHandler<RemoveStockCommand, Result>
     {
         private readonly IInventoryItemRepository _inventoryItemRepository;
@@ -24,13 +21,13 @@ namespace Application.Inventory.RemoveStock
         {
             var itemId = InventoryItemId.From(command.InventoryItemId);
 
-            var item = await _inventoryItemRepository.EntityQuery.FirstOrDefaultAsync(c=>c.Id==itemId, cancellationToken);
+            var item = await _inventoryItemRepository.GetByIdAsync(itemId, cancellationToken);
             if (item is null)
                 return Result.Failure(InventoryErrors.NotFound);
 
             var result = item.RemoveStock(command.Units);
             if (result.IsFailure)
-                return Result.Failure(result.Error);
+                return result;
 
             _inventoryItemRepository.Update(item);
             await _unitOfWork.CompleteAsync(cancellationToken);

@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Warehouses.GetWarehouseById
 {
-
     public sealed class GetWarehouseByIdQueryHandler
         : IRequestHandler<GetWarehouseByIdQuery, Result<GetWarehouseByIdResponse>>
     {
@@ -17,7 +16,8 @@ namespace Application.Warehouses.GetWarehouseById
             GetWarehouseByIdQuery query,
             CancellationToken cancellationToken)
         {
-            var warehouse = await _readRepository.EntityQuery.FirstOrDefaultAsync(q=>q.Id==query.Id, cancellationToken);
+            var warehouse = await _readRepository.EntityQuery
+                .FirstOrDefaultAsync(w => w.Id == query.Id, cancellationToken);
 
             if (warehouse is null)
                 return Result<GetWarehouseByIdResponse>.Failure(WarehouseErrors.NotFound);
@@ -30,15 +30,16 @@ namespace Application.Warehouses.GetWarehouseById
                 warehouse.Address.City,
                 warehouse.Address.Country,
                 warehouse.Address.ZipCode,
-                warehouse.StorageLocations.Select(sl => new StorageLocationResponse(
-                    sl.Id,
-                    sl.Name,
-                    sl.IsActive,
-                    sl.Capacity.MaxSlots,
-                    sl.Capacity.UsedSlots,
-                    sl.Capacity.AvailableSlots,
-                    sl.AssignedItems.Select(x => x).ToList()
-                )).ToList() );
+                warehouse.StorageLocations
+                    .Select(sl => new StorageLocationResponse(
+                        sl.Id,
+                        sl.Name,
+                        sl.IsActive,
+                        sl.Capacity.MaxSlots,
+                        sl.Capacity.UsedSlots,
+                        sl.Capacity.AvailableSlots,
+                        sl.AssignedItems.ToList()))
+                    .ToList());
 
             return Result<GetWarehouseByIdResponse>.Success(response);
         }

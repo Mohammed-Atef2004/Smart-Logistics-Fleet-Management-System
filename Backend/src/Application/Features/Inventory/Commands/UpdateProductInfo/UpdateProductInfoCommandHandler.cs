@@ -1,11 +1,9 @@
 ﻿using Domain.Inventory;
 using Domain.Inventory.Errors;
 using Domain.Inventory.ValueObjects;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Inventory.UpdateProductInfo
 {
-
     public sealed class UpdateProductInfoCommandHandler
         : IRequestHandler<UpdateProductInfoCommand, Result>
     {
@@ -26,7 +24,7 @@ namespace Application.Inventory.UpdateProductInfo
         {
             var itemId = InventoryItemId.From(command.InventoryItemId);
 
-            var item = await _inventoryItemRepository.EntityQuery.FirstOrDefaultAsync(c=>c.Id==itemId, cancellationToken);
+            var item = await _inventoryItemRepository.GetByIdAsync(itemId, cancellationToken);
             if (item is null)
                 return Result.Failure(InventoryErrors.NotFound);
 
@@ -34,9 +32,17 @@ namespace Application.Inventory.UpdateProductInfo
             if (productInfoResult.IsFailure)
                 return Result.Failure(productInfoResult.Error);
 
-            var result = item.UpdateProductInfo(productInfoResult.Value);
+            var productInfo = productInfoResult.Value;
+
+            // Only check uniqueness when the SKU actually changes; otherwise the
+            // item would collide with itself.
+            if (!string.Equals(item.ProductInfo.Sku, productInfo.Sku, StringComparison.OrdinalIgnoreCase)
+                && await _inventoryItemRepository.SkuExistsAsync(productInfo.Sku, cancellationToken))
+                return Result.Failure(ProductInfoErrors.DuplicateSku);
+
+            var result = item.UpdateProductInfo(productInfo);
             if (result.IsFailure)
-                return Result.Failure(result.Error);
+                return result;
 
             _inventoryItemRepository.Update(item);
             await _unitOfWork.CompleteAsync(cancellationToken);

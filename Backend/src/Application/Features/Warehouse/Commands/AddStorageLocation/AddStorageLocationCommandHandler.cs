@@ -1,12 +1,9 @@
 ﻿using Domain.Warehouse;
 using Domain.Warehouse.Errors;
 using Domain.Warehouse.ValueObjects;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Warehouses.AddStorageLocation
 {
-    // ──────────────────────────── Handler ────────────────────────────
-
     public sealed class AddStorageLocationCommandHandler
         : IRequestHandler<AddStorageLocationCommand, Result<AddStorageLocationResponse>>
     {
@@ -27,7 +24,9 @@ namespace Application.Warehouses.AddStorageLocation
         {
             var warehouseId = WarehouseId.From(command.WarehouseId);
 
-            var warehouse = await _warehouseRepository.EntityQuery.FirstOrDefaultAsync(c=>c.Id==warehouseId, cancellationToken);
+            // Tracked read: the handler mutates the aggregate, so EntityQuery
+            // (AsNoTracking) would silently drop the new location.
+            var warehouse = await _warehouseRepository.GetByIdAsync(warehouseId, cancellationToken);
             if (warehouse is null)
                 return Result<AddStorageLocationResponse>.Failure(WarehouseErrors.NotFound);
 
@@ -35,7 +34,7 @@ namespace Application.Warehouses.AddStorageLocation
             if (capacityResult.IsFailure)
                 return Result<AddStorageLocationResponse>.Failure(capacityResult.Error);
 
-            var locationId = StorageLocationId.From(Guid.NewGuid());
+            var locationId = StorageLocationId.New();
 
             var result = warehouse.AddStorageLocation(locationId, command.Name, capacityResult.Value);
             if (result.IsFailure)

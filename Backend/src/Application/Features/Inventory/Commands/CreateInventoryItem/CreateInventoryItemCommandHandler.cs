@@ -1,14 +1,11 @@
-﻿using Domain.Inventory;
+﻿using Application.Common.Parsing;
+using Domain.Inventory;
 using Domain.Inventory.Errors;
 using Domain.Inventory.ValueObjects;
-using Domain.Shipments.Enums;
 using Domain.Shipments.ValueObjects;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Inventory.CreateInventoryItem
 {
-    // ──────────────────────────── Handler ────────────────────────────
-
     public sealed class CreateInventoryItemCommandHandler
         : IRequestHandler<CreateInventoryItemCommand, Result<CreateInventoryItemResponse>>
     {
@@ -27,28 +24,33 @@ namespace Application.Inventory.CreateInventoryItem
             CreateInventoryItemCommand command,
             CancellationToken cancellationToken)
         {
-            var skuExists = await _inventoryItemRepository.EntityQuery.FirstOrDefaultAsync(x=>x.ProductInfo.Sku==command.Sku, cancellationToken);
-            if (skuExists!=null)
-                return Result<CreateInventoryItemResponse>.Failure(ProductInfoErrors.DuplicateSku);
-
+            // Validate and normalise the product info first so the duplicate
+            // check compares the trimmed SKU the aggregate will actually store.
             var productInfoResult = ProductInfo.Create(command.Sku, command.Name, command.Description);
             if (productInfoResult.IsFailure)
                 return Result<CreateInventoryItemResponse>.Failure(productInfoResult.Error);
+
+            var productInfo = productInfoResult.Value;
+
+            if (await _inventoryItemRepository.SkuExistsAsync(productInfo.Sku, cancellationToken))
+                return Result<CreateInventoryItemResponse>.Failure(ProductInfoErrors.DuplicateSku);
 
             var stockLevelResult = StockLevel.Create(command.InitialQuantity, command.ReorderThreshold);
             if (stockLevelResult.IsFailure)
                 return Result<CreateInventoryItemResponse>.Failure(stockLevelResult.Error);
 
-            var unit = Enum.Parse<WeightUnit>(command.WeightUnit, ignoreCase: true);
+            if (!WeightUnitParser.TryParse(command.WeightUnit, out var unit))
+                return Result<CreateInventoryItemResponse>.Failure(WeightErrors.InvalidWeightUnit);
+
             var weightResult = Weight.Create(command.WeightValue, unit);
             if (weightResult.IsFailure)
                 return Result<CreateInventoryItemResponse>.Failure(weightResult.Error);
 
-            var itemId = new InventoryItemId(Guid.NewGuid());
+            var itemId = InventoryItemId.New();
 
             var itemResult = InventoryItem.Create(
                 itemId,
-                productInfoResult.Value,
+                productInfo,
                 stockLevelResult.Value,
                 weightResult.Value);
 
