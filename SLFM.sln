@@ -1,23 +1,23 @@
-﻿
+
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.14.36414.22
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Domain", "Domain\Domain.csproj", "{635424FA-8355-4D4D-BFEA-6BC5BF5BDCBF}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Domain", "Backend\src\Domain\Domain.csproj", "{635424FA-8355-4D4D-BFEA-6BC5BF5BDCBF}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Infrastructure", "Infrastructure\Infrastructure.csproj", "{A7F8833B-7F18-40D2-988B-90C10B739039}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Infrastructure", "Backend\src\Infrastructure\Infrastructure.csproj", "{A7F8833B-7F18-40D2-988B-90C10B739039}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Application", "Application\Application.csproj", "{84F4685B-0184-4FAA-B02B-C5D52FADDA38}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Application", "Backend\src\Application\Application.csproj", "{84F4685B-0184-4FAA-B02B-C5D52FADDA38}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "API", "API\API.csproj", "{8F0634E9-FBE3-49C9-9525-58231EE2C0D4}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "API", "Backend\src\API\API.csproj", "{8F0634E9-FBE3-49C9-9525-58231EE2C0D4}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Domain.Tests", "Domain.Tests\Domain.Tests.csproj", "{192E5BD6-50BB-425C-A228-81CEE8C53BAA}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Domain.Tests", "Backend\tests\Domain.Tests\Domain.Tests.csproj", "{192E5BD6-50BB-425C-A228-81CEE8C53BAA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Architecture.Tests", "Architecture.Tests\Architecture.Tests.csproj", "{191CA889-6A05-4571-89CB-F919FBBA77F5}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Architecture.Tests", "Backend\tests\Architecture.Tests\Architecture.Tests.csproj", "{191CA889-6A05-4571-89CB-F919FBBA77F5}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Application.Tests", "Application.Tests\Application.Tests.csproj", "{53831FC8-8AD4-43FE-B7E8-0368EB91F900}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Application.Tests", "Backend\tests\Application.Tests\Application.Tests.csproj", "{53831FC8-8AD4-43FE-B7E8-0368EB91F900}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "API.Tests", "API.Tests\API.Tests.csproj", "{AA041B21-E427-4BA2-B177-862A4C86F21C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "API.Tests", "Backend\tests\API.Tests\API.Tests.csproj", "{AA041B21-E427-4BA2-B177-862A4C86F21C}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

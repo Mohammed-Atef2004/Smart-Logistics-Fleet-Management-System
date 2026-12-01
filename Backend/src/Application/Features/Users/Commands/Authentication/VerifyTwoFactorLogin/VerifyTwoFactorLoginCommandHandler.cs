@@ -71,7 +71,9 @@ namespace Application.Features.Users.Commands.Authentication.VerifyTwoFactorLogi
                     Succeeded: false,
                     FailureReason: "Invalid TOTP code provided."), ct);
 
-                return Result<VerifyTwoFactorLoginResponse>.Failure(UserErrors.InvalidTotpCode);
+                // A wrong code at the login step is a failed authentication
+                // (401), not a bad request: the user is not signed in yet.
+                return Result<VerifyTwoFactorLoginResponse>.Failure(UserErrors.InvalidLoginCode);
             }
 
             var loginResult = user.RecordSuccessfulLogin(ipAddress);

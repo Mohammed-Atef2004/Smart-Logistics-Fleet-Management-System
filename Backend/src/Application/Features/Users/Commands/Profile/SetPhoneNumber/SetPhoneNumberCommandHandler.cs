@@ -58,7 +58,8 @@ namespace Application.Features.Users.Commands.Profile.SetPhoneNumber
                     IpAddress: ipAddress,
                     Succeeded: false,
                     FailureReason: "Invalid password during phone number change."), ct);
-                return Result.Failure(UserErrors.InvalidCredentials);
+                // Authenticated flow: wrong body password is 400, not 401.
+                return Result.Failure(UserErrors.InvalidCurrentPassword);
             }
             if (user.IsTwoFactorEnabled)
             {

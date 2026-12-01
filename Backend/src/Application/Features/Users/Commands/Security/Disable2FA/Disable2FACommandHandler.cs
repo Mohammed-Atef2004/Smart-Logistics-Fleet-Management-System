@@ -63,7 +63,8 @@ namespace Application.Features.Users.Commands.Security.Disable2FA
                     IpAddress: ipAddress, Succeeded: false,
                     FailureReason: "Invalid password during 2FA disable."), ct);
 
-                return Result.Failure(UserErrors.InvalidCredentials);
+                // Authenticated flow: wrong body password is 400, not 401.
+                return Result.Failure(UserErrors.InvalidCurrentPassword);
             }
 
             if (!_totpService.Verify(user.TwoFactorSecret, command.TotpCode))

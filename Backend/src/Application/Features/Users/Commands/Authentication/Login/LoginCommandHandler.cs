@@ -87,7 +87,10 @@ namespace Application.Features.Users.Commands.Authentication.Login
                 return Result<LoginResponse>.Failure(UserErrors.EmailNotConfirmed);
             }
 
-            var passwordValid = await _identityService.CheckPasswordAsync(command.Email, command.Password, ct);
+            // Look the identity record up by the value object's normalized
+            // email, so casing/spacing differences between the request and the
+            // stored address cannot cause a false "wrong password".
+            var passwordValid = await _identityService.CheckPasswordAsync(user.Email.Value, command.Password, ct);
 
             if (!passwordValid)
             {

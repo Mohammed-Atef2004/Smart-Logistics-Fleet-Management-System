@@ -209,7 +209,18 @@ public sealed class IdentityService : IIdentityService
     // =====================
     private static Error MapIdentityErrors(IEnumerable<IdentityError> errors)
     {
-        var combined = string.Join(" | ", errors.Select(e => e.Description));
+        var list = errors.ToList();
+
+        // Surface the same readable uniqueness codes the rest of the API uses
+        // instead of an "Identity.Error" blob, so the client's field-level
+        // error handling keeps working on duplicate registrations.
+        if (list.Any(e => e.Code == "DuplicateEmail"))
+            return RulesErrors.EmailMustBeUnique;
+
+        if (list.Any(e => e.Code == "DuplicateUserName"))
+            return RulesErrors.UsernameMustBeUnique;
+
+        var combined = string.Join(" | ", list.Select(e => e.Description));
         return new Error("Identity.Error", string.IsNullOrWhiteSpace(combined) ? "An identity error occurred." : combined);
     }
 }

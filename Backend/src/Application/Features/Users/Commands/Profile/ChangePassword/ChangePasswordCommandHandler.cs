@@ -66,7 +66,9 @@ namespace Application.Features.Users.Commands.Profile.ChangePassword
                     IpAddress: ipAddress,
                     Succeeded: false,
                     FailureReason: "Invalid current password."), ct);
-                return Result.Failure(UserErrors.InvalidCredentials);
+                // The bearer token is valid; only the body password is wrong.
+                // 400 keeps the client from treating this as an expired session.
+                return Result.Failure(UserErrors.InvalidCurrentPassword);
             }
 
             if (user.IsTwoFactorEnabled)

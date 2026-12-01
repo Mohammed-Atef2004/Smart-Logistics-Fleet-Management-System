@@ -39,10 +39,14 @@ namespace WebApi.Controllers
         [ProducesResponseType(typeof(GetInventoryItemByIdResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetById(
-            InventoryItemId id,
+            [FromRoute] Guid id,
             CancellationToken cancellationToken = default)
         {
-            var result = await _sender.Send(new GetInventoryItemByIdQuery(id), cancellationToken);
+            // Bind the route value explicitly and wrap it in the value object.
+            // Binding InventoryItemId directly made MVC treat it as a request
+            // body, which produced 415 for a plain GET.
+            var result = await _sender.Send(
+                new GetInventoryItemByIdQuery(InventoryItemId.From(id)), cancellationToken);
 
             return result.IsFailure
                 ? HandleFailure(result)

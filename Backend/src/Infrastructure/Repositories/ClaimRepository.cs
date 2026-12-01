@@ -13,7 +13,7 @@ public sealed class ClaimRepository : IClaimRepository
 {
     private readonly AppDbContext _context;
 
-    public IQueryable<InsuranceClaim> EntityQuery => throw new NotImplementedException();
+    public IQueryable<InsuranceClaim> EntityQuery => _context.InsuranceClaims;
 
     public ClaimRepository(AppDbContext context) => _context = context;
 
@@ -76,16 +76,18 @@ public sealed class ClaimRepository : IClaimRepository
 
     public Task AddAsync(InsuranceClaim entity)
     {
-        throw new NotImplementedException();
+        return _context.InsuranceClaims.AddAsync(entity).AsTask();
     }
 
     public void Delete(InsuranceClaim entity)
     {
-        throw new NotImplementedException();
+        _context.InsuranceClaims.Remove(entity);
     }
 
     public Task<int> CountAsync(Expression<Func<InsuranceClaim, bool>>? predicate = null)
     {
-        throw new NotImplementedException();
+        return predicate is null
+            ? _context.InsuranceClaims.CountAsync()
+            : _context.InsuranceClaims.CountAsync(predicate);
     }
 }

@@ -152,10 +152,9 @@ namespace Application.Features.Users.Commands.Authentication.ForgotPassword
             ), ct);
             await _unitOfWork.CompleteAsync(ct);
 
-            if (emailTask.IsFailure)
-            {
-                return Result.Failure(emailTask.Error);
-            }
+            // Always report success (anti-enumeration): a mail-delivery failure
+            // is recorded in the audit trail above, but the caller must not be
+            // able to tell "unknown email" from "known email, SMTP down".
             return Result.Success();
         }
     }

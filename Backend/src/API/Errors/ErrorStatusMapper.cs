@@ -29,6 +29,8 @@ public static class ErrorStatusMapper
             // ── Authentication / account state ────────────────────────────
             ["User.InvalidCredentials"] = StatusCodes.Status401Unauthorized,
             ["User.NotAuthenticated"] = StatusCodes.Status401Unauthorized,
+            // Wrong code during the login 2FA step is a failed authentication.
+            ["User.Security.InvalidLoginCode"] = StatusCodes.Status401Unauthorized,
             ["Auth.TokenRevoked"] = StatusCodes.Status401Unauthorized,
             ["Auth.Unauthorized"] = StatusCodes.Status401Unauthorized,
             ["Auth.Forbidden"] = StatusCodes.Status403Forbidden,
@@ -43,6 +45,19 @@ public static class ErrorStatusMapper
             ["User.CannotDeleteSuperAdmin"] = StatusCodes.Status403Forbidden,
             ["User.CannotDeactivateSuperAdmin"] = StatusCodes.Status403Forbidden,
             ["User.CannotAssignSuperAdminRole"] = StatusCodes.Status403Forbidden,
+
+            // ── Bad input in authenticated (body-supplied) re-auth ───────
+            // Not 401: the bearer token is valid, only a body value is wrong.
+            ["User.InvalidCurrentPassword"] = StatusCodes.Status400BadRequest,
+            ["User.Security.InvalidTotpCode"] = StatusCodes.Status400BadRequest,
+            ["User.Security.InvalidEmailToken"] = StatusCodes.Status400BadRequest,
+            ["User.Security.PasswordAlreadyUsed"] = StatusCodes.Status400BadRequest,
+            ["User.Token.Invalid"] = StatusCodes.Status400BadRequest,
+            ["Identity.Error"] = StatusCodes.Status400BadRequest,
+
+            // ── Account/state conflicts ──────────────────────────────────
+            ["User.Security.TwoFactorNotEnabled"] = StatusCodes.Status409Conflict,
+            ["User.Security.TwoFactorCodeRequired"] = StatusCodes.Status400BadRequest,
 
             // ── Not found (codes that do not end with ".NotFound") ────────
             ["Maintenance.ScheduleNotFound"] = StatusCodes.Status404NotFound,
@@ -95,8 +110,14 @@ public static class ErrorStatusMapper
         if (code.EndsWith(".NotFound", StringComparison.Ordinal))
             return StatusCodes.Status404NotFound;
 
-        if (code.Contains("Forbidden", StringComparison.Ordinal) ||
-            code.Contains("Unauthorized", StringComparison.Ordinal))
+        // Unauthorized (401) and Forbidden (403) are distinct: the first means
+        // "not authenticated / credentials rejected", the second means
+        // "authenticated but not allowed". Codes that mention either word must
+        // keep that meaning instead of collapsing into 403.
+        if (code.Contains("Unauthorized", StringComparison.Ordinal))
+            return StatusCodes.Status401Unauthorized;
+
+        if (code.Contains("Forbidden", StringComparison.Ordinal))
             return StatusCodes.Status403Forbidden;
 
         if (code.Contains("Already", StringComparison.Ordinal) ||

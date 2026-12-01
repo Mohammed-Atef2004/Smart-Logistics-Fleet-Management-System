@@ -33,12 +33,15 @@ namespace API.Controllers
             return Ok(result);
         }
 
-        [HttpGet("{invoiceId}")]
+        [HttpGet("{invoiceId:guid}")]
         public async Task<IActionResult> GetById(
-            InvoiceId invoiceId,
+            [FromRoute] Guid invoiceId,
             CancellationToken cancellationToken)
         {
-            var query = new GetInvoiceByIdQuery(invoiceId);
+            // Bind the route value explicitly; InvoiceId has no string
+            // constructor convention MVC can use, so an unannotated parameter
+            // was treated as a body and produced 415 for a plain GET.
+            var query = new GetInvoiceByIdQuery(InvoiceId.From(invoiceId));
 
             var result = await _mediator.Send(query, cancellationToken);
 
@@ -61,18 +64,18 @@ namespace API.Controllers
 
             return CreatedAtAction(
                 nameof(GetById),
-                new { invoiceId = result.Value },
+                new { invoiceId = result.Value.Id },
                 result.Value);
         }
 
-        [HttpPost("{invoiceId}/add-item")]
+        [HttpPost("{invoiceId:guid}/add-item")]
         public async Task<IActionResult> AddItem(
-            [FromHeader]InvoiceId invoiceId,
+            [FromRoute] Guid invoiceId,
             [FromBody] AddInvoiceItemRequest request,
             CancellationToken cancellationToken)
         {
             var command = new AddInvoiceItemCommand(
-                invoiceId,
+                InvoiceId.From(invoiceId),
                 request.Description,
                 request.Price,
                 request.Quantity);
@@ -85,12 +88,12 @@ namespace API.Controllers
             return Ok(result);
         }
 
-        [HttpPost("{invoiceId}/issue")]
+        [HttpPost("{invoiceId:guid}/issue")]
         public async Task<IActionResult> Issue(
-            InvoiceId invoiceId,
+            [FromRoute] Guid invoiceId,
             CancellationToken cancellationToken)
         {
-            var command = new IssueInvoiceCommand(invoiceId);
+            var command = new IssueInvoiceCommand(InvoiceId.From(invoiceId));
 
             var result = await _mediator.Send(command, cancellationToken);
 
@@ -100,12 +103,12 @@ namespace API.Controllers
             return Ok(result);
         }
 
-        [HttpPost("{invoiceId}/cancel")]
+        [HttpPost("{invoiceId:guid}/cancel")]
         public async Task<IActionResult> Cancel(
-            InvoiceId invoiceId,
+            [FromRoute] Guid invoiceId,
             CancellationToken cancellationToken)
         {
-            var command = new CancelInvoiceCommand(invoiceId);
+            var command = new CancelInvoiceCommand(InvoiceId.From(invoiceId));
 
             var result = await _mediator.Send(command, cancellationToken);
 
