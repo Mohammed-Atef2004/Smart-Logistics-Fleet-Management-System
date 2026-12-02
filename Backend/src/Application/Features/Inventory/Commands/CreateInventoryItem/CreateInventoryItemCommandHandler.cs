@@ -1,5 +1,6 @@
 ﻿using Application.Common.Parsing;
 using Domain.Inventory;
+using Domain.Inventory.Enums;
 using Domain.Inventory.Errors;
 using Domain.Inventory.ValueObjects;
 using Domain.Shipments.ValueObjects;
@@ -10,13 +11,16 @@ namespace Application.Inventory.CreateInventoryItem
         : IRequestHandler<CreateInventoryItemCommand, Result<CreateInventoryItemResponse>>
     {
         private readonly IInventoryItemRepository _inventoryItemRepository;
+        private readonly IInventoryMovementRepository _movementRepository;
         private readonly IUnitOfWork _unitOfWork;
 
         public CreateInventoryItemCommandHandler(
             IInventoryItemRepository inventoryItemRepository,
+            IInventoryMovementRepository movementRepository,
             IUnitOfWork unitOfWork)
         {
             _inventoryItemRepository = inventoryItemRepository;
+            _movementRepository = movementRepository;
             _unitOfWork = unitOfWork;
         }
 
@@ -57,7 +61,27 @@ namespace Application.Inventory.CreateInventoryItem
             if (itemResult.IsFailure)
                 return Result<CreateInventoryItemResponse>.Failure(itemResult.Error);
 
-            await _inventoryItemRepository.AddAsync(itemResult.Value);
+            var item = itemResult.Value;
+
+            await _inventoryItemRepository.AddAsync(item);
+
+            // An opening balance is history too. Zero is a valid opening
+            // quantity but not a movement, because movement units must be > 0.
+            if (item.StockLevel.Quantity > 0)
+            {
+                var movementResult = InventoryMovement.Create(
+                    item.Id.Value,
+                    InventoryMovementType.InitialStock,
+                    item.StockLevel.Quantity,
+                    item.StockLevel.Quantity,
+                    reason: "Initial stock");
+
+                if (movementResult.IsFailure)
+                    return Result<CreateInventoryItemResponse>.Failure(movementResult.Error);
+
+                await _movementRepository.AddAsync(movementResult.Value, cancellationToken);
+            }
+
             await _unitOfWork.CompleteAsync(cancellationToken);
 
             return Result<CreateInventoryItemResponse>.Success(

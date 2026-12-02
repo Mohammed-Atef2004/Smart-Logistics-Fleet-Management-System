@@ -21,6 +21,7 @@ namespace Application.Tests.Features.Inventory;
 public class InventoryHandlerTests
 {
     private readonly FakeInventoryItemRepository _repo = new();
+    private readonly FakeInventoryMovementRepository _movements = new();
     private readonly FakeUnitOfWork _uow = new();
 
     private static InventoryItem NewItem(string sku = "SKU-1", int quantity = 10)
@@ -35,7 +36,7 @@ public class InventoryHandlerTests
     [Fact]
     public async Task Create_ValidCommand_Should_AddAndSave()
     {
-        var handler = new CreateInventoryItemCommandHandler(_repo, _uow);
+        var handler = new CreateInventoryItemCommandHandler(_repo, _movements, _uow);
 
         var result = await handler.Handle(
             new CreateInventoryItemCommand(
@@ -46,6 +47,9 @@ public class InventoryHandlerTests
         _repo.Added.Should().ContainSingle();
         _repo.Added[0].ProductInfo.Sku.Should().Be("SKU-1");
         _repo.Added[0].ProductInfo.Name.Should().Be("Widget");
+        _movements.Added.Should().ContainSingle();
+        _movements.Added[0].Units.Should().Be(10);
+        _movements.Added[0].ResultingQuantity.Should().Be(10);
         _uow.SaveCount.Should().Be(1);
     }
 
@@ -53,7 +57,7 @@ public class InventoryHandlerTests
     public async Task Create_DuplicateSku_Should_Fail_WithoutAdding()
     {
         _repo.Seed(NewItem("SKU-1"));
-        var handler = new CreateInventoryItemCommandHandler(_repo, _uow);
+        var handler = new CreateInventoryItemCommandHandler(_repo, _movements, _uow);
 
         var result = await handler.Handle(
             new CreateInventoryItemCommand(" sku-1 ", "Widget", null, 1, 0, 1, "Kg"),
@@ -68,7 +72,7 @@ public class InventoryHandlerTests
     [Fact]
     public async Task Create_UnknownWeightUnit_Should_Fail_InsteadOfThrowing()
     {
-        var handler = new CreateInventoryItemCommandHandler(_repo, _uow);
+        var handler = new CreateInventoryItemCommandHandler(_repo, _movements, _uow);
 
         var result = await handler.Handle(
             new CreateInventoryItemCommand("SKU-1", "Widget", null, 1, 0, 1, "Stone"),
@@ -82,7 +86,7 @@ public class InventoryHandlerTests
     [Fact]
     public async Task Create_NumericWeightUnit_Should_Fail()
     {
-        var handler = new CreateInventoryItemCommandHandler(_repo, _uow);
+        var handler = new CreateInventoryItemCommandHandler(_repo, _movements, _uow);
 
         var result = await handler.Handle(
             new CreateInventoryItemCommand("SKU-1", "Widget", null, 1, 0, 1, "99"),
@@ -99,7 +103,7 @@ public class InventoryHandlerTests
     {
         var item = NewItem(quantity: 10);
         _repo.Seed(item);
-        var handler = new AddStockCommandHandler(_repo, _uow);
+        var handler = new AddStockCommandHandler(_repo, _movements, _uow);
 
         var result = await handler.Handle(
             new AddStockCommand(item.Id.Value, 5), CancellationToken.None);
@@ -107,13 +111,16 @@ public class InventoryHandlerTests
         result.IsSuccess.Should().BeTrue();
         _repo.TrackedLookups.Should().Be(1);
         item.StockLevel.Quantity.Should().Be(15);
+        _movements.Added.Should().ContainSingle();
+        _movements.Added[0].Units.Should().Be(5);
+        _movements.Added[0].ResultingQuantity.Should().Be(15);
         _uow.SaveCount.Should().Be(1);
     }
 
     [Fact]
     public async Task AddStock_MissingItem_Should_ReturnNotFound()
     {
-        var handler = new AddStockCommandHandler(_repo, _uow);
+        var handler = new AddStockCommandHandler(_repo, _movements, _uow);
 
         var result = await handler.Handle(
             new AddStockCommand(Guid.NewGuid(), 5), CancellationToken.None);
@@ -128,7 +135,7 @@ public class InventoryHandlerTests
     {
         var item = NewItem(quantity: 3);
         _repo.Seed(item);
-        var handler = new RemoveStockCommandHandler(_repo, _uow);
+        var handler = new RemoveStockCommandHandler(_repo, _movements, _uow);
 
         var result = await handler.Handle(
             new RemoveStockCommand(item.Id.Value, 10), CancellationToken.None);
@@ -136,6 +143,7 @@ public class InventoryHandlerTests
         result.IsFailure.Should().BeTrue();
         result.Error.Should().Be(StockLevelErrors.InsufficientStock);
         item.StockLevel.Quantity.Should().Be(3);
+        _movements.Added.Should().BeEmpty();
         _uow.SaveCount.Should().Be(0);
     }
 

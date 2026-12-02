@@ -1,4 +1,5 @@
 ﻿using Domain.Inventory;
+using Domain.Inventory.Enums;
 using Domain.Inventory.Errors;
 using Domain.Inventory.ValueObjects;
 
@@ -7,13 +8,16 @@ namespace Application.Inventory.AddStock
     public sealed class AddStockCommandHandler : IRequestHandler<AddStockCommand, Result>
     {
         private readonly IInventoryItemRepository _inventoryItemRepository;
+        private readonly IInventoryMovementRepository _movementRepository;
         private readonly IUnitOfWork _unitOfWork;
 
         public AddStockCommandHandler(
             IInventoryItemRepository inventoryItemRepository,
+            IInventoryMovementRepository movementRepository,
             IUnitOfWork unitOfWork)
         {
             _inventoryItemRepository = inventoryItemRepository;
+            _movementRepository = movementRepository;
             _unitOfWork = unitOfWork;
         }
 
@@ -31,7 +35,18 @@ namespace Application.Inventory.AddStock
             if (result.IsFailure)
                 return result;
 
+            // The aggregate snapshot and its history row commit together.
+            var movementResult = InventoryMovement.Create(
+                item.Id.Value,
+                InventoryMovementType.StockAdded,
+                command.Units,
+                item.StockLevel.Quantity);
+
+            if (movementResult.IsFailure)
+                return Result.Failure(movementResult.Error);
+
             _inventoryItemRepository.Update(item);
+            await _movementRepository.AddAsync(movementResult.Value, cancellationToken);
             await _unitOfWork.CompleteAsync(cancellationToken);
 
             return Result.Success();
