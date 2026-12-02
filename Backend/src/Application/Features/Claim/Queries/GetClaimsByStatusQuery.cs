@@ -6,28 +6,28 @@ using Microsoft.EntityFrameworkCore;
 namespace Application.Features.Claims.Queries.GetClaimsByStatus;
 
 public record GetClaimsByStatusQuery(ClaimStatus Status)
-    : IRequest<List<ClaimSummaryDto>>;
+    : IRequest<Result<IReadOnlyList<ClaimSummaryDto>>>;
 
 public sealed class GetClaimsByStatusQueryHandler
-    : IRequestHandler<GetClaimsByStatusQuery, List<ClaimSummaryDto>>
+    : IRequestHandler<GetClaimsByStatusQuery, Result<IReadOnlyList<ClaimSummaryDto>>>
 {
     private readonly IClaimRepository _claimRepository;
 
-    public GetClaimsByStatusQueryHandler(
-        IClaimRepository claimRepository)
+    public GetClaimsByStatusQueryHandler(IClaimRepository claimRepository)
     {
         _claimRepository = claimRepository;
     }
 
-    public async Task<List<ClaimSummaryDto>> Handle(
+    public async Task<Result<IReadOnlyList<ClaimSummaryDto>>> Handle(
         GetClaimsByStatusQuery request,
         CancellationToken cancellationToken)
     {
         var claims = await _claimRepository.EntityQuery
             .Where(x => x.Status == request.Status)
+            .OrderBy(c => c.SubmittedAt)
             .ToListAsync(cancellationToken);
 
-        return claims
+        var response = claims
             .Select(c => new ClaimSummaryDto(
                 c.Id.Value,
                 c.ClaimNumber.Value,
@@ -38,5 +38,7 @@ public sealed class GetClaimsByStatusQueryHandler
                 c.ClaimAmount.Currency,
                 c.SubmittedAt))
             .ToList();
+
+        return Result<IReadOnlyList<ClaimSummaryDto>>.Success(response);
     }
 }

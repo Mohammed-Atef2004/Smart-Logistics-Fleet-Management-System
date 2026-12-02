@@ -11,12 +11,10 @@ public record GetClaimDetailsQuery(Guid ClaimId) : IRequest<Result<ClaimDto>>;
 public sealed class GetClaimDetailsQueryHandler
     : IRequestHandler<GetClaimDetailsQuery, Result<ClaimDto>>
 {
-    private readonly IUnitOfWork _unitOfWork;
     private readonly IClaimRepository _claimRepository;
 
-    public GetClaimDetailsQueryHandler(IUnitOfWork unitOfWork, IClaimRepository claimRepository)
+    public GetClaimDetailsQueryHandler(IClaimRepository claimRepository)
     {
-        _unitOfWork = unitOfWork;
         _claimRepository = claimRepository;
     }
 
