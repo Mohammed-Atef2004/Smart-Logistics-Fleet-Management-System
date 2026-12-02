@@ -124,7 +124,78 @@ public class InvoiceTests
         var total = invoice.TotalPrice;
 
         // Assert
-        total.Should().Be(150);
+        // Line totals are price x quantity: (100 x 2) + (50 x 1).
+        total.Should().Be(250);
+    }
+
+    [Fact]
+    public void Item_LineTotal_Should_Be_Price_Times_Quantity()
+    {
+        var invoice = Invoice.Create().Value;
+
+        invoice.AddItem("Item 1", 100, 2);
+
+        invoice.Items.Single().LineTotal.Should().Be(200);
+    }
+
+    [Fact]
+    public void AddItem_Should_Trim_Description()
+    {
+        var invoice = Invoice.Create().Value;
+
+        invoice.AddItem("  Laptop  ", 1000, 1);
+
+        invoice.Items.Single().Description.Should().Be("Laptop");
+    }
+
+    [Fact]
+    public void AddItem_With_Blank_Description_Should_Fail()
+    {
+        var invoice = Invoice.Create().Value;
+
+        var result = invoice.AddItem("   ", 100, 1);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(InvoiceErrors.EmptyItemDescription);
+        invoice.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void AddItem_With_Too_Long_Description_Should_Fail()
+    {
+        var invoice = Invoice.Create().Value;
+
+        var result = invoice.AddItem(
+            new string('D', InvoiceItem.MaxDescriptionLength + 1), 100, 1);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(InvoiceErrors.DescriptionTooLong);
+    }
+
+    [Fact]
+    public void Pay_Twice_Should_Fail()
+    {
+        var invoice = Invoice.Create().Value;
+        invoice.AddItem("Laptop", 1000, 1);
+        invoice.Issue();
+        invoice.Pay();
+
+        var result = invoice.Pay();
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(InvoiceErrors.Paid);
+    }
+
+    [Fact]
+    public void Cancel_Already_Cancelled_Should_Fail()
+    {
+        var invoice = Invoice.Create().Value;
+        invoice.Cancel();
+
+        var result = invoice.Cancel();
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Should().Be(InvoiceErrors.AlreadyCancelled);
     }
 
     // ------------------------
