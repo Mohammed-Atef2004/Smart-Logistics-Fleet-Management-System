@@ -2,7 +2,6 @@
 using API.Exceptions;
 using Application.Common.Interfaces;
 using Application;
-using Application.Features.Driver.Commands.HireDriver;
 using Infrastructure.Identity;
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Data;
@@ -89,11 +88,11 @@ namespace API
             });
 
             builder.Services.AddInfrastructure(builder.Configuration);
+            // AddApplication registers MediatR (handlers + pipeline behaviors).
+            // Do not call AddMediatR here as well: a second scan registers every
+            // notification handler twice, so each domain event runs its side
+            // effects twice.
             builder.Services.AddApplication(builder.Configuration);
-
-            // MediatR Setup
-            builder.Services.AddMediatR(cfg =>
-                cfg.RegisterServicesFromAssembly(typeof(HireDriverCommand).Assembly));
 
             // ==========================
             // 3. Identity Setup
