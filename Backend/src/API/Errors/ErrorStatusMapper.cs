@@ -87,6 +87,7 @@ public static class ErrorStatusMapper
             // ── Upstream / infrastructure failures ────────────────────────
             ["Email.SendFailed"] = StatusCodes.Status503ServiceUnavailable,
             ["Email.RemoteServiceError"] = StatusCodes.Status503ServiceUnavailable,
+            ["Payment.Failed"] = StatusCodes.Status502BadGateway,
 
             // ── Internal invariant violations ─────────────────────────────
             ["User.InvalidIdentityReference"] = StatusCodes.Status500InternalServerError,
