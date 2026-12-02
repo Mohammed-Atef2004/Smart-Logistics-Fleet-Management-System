@@ -1,4 +1,5 @@
-﻿using Domain.Payments;
+﻿using Domain.Invoices.ValueObjects;
+using Domain.Payments;
 using Domain.Payments.Enums;
 using Domain.Payments.ValueObjects;
 using Infrastructure.Persistence.Data;
@@ -31,9 +32,13 @@ public class PaymentRepository : IPaymentRepository
         Guid invoiceId,
         CancellationToken cancellationToken = default)
     {
+        // Equality against the converted value object translates; reading
+        // p.InvoiceId.Id in a query does not.
+        var id = new InvoiceId(invoiceId);
+
         return await _context.Payments
             .AsNoTracking()
-            .FirstOrDefaultAsync(p => p.InvoiceId.Id == invoiceId, cancellationToken);
+            .FirstOrDefaultAsync(p => p.InvoiceId == id, cancellationToken);
     }
 
     public async Task<List<Payment>> GetByStatusAsync(

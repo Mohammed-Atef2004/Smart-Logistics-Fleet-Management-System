@@ -1,4 +1,5 @@
-﻿using Domain.Payments;
+﻿using Domain.Invoices.ValueObjects;
+using Domain.Payments;
 using Domain.Payments.Enums;
 using Domain.Payments.Errors;
 using Microsoft.EntityFrameworkCore;
@@ -40,7 +41,13 @@ public sealed class GetPaymentHistoryHandler
         var payments = _paymentRepository.Query;
 
         if (query.InvoiceId.HasValue)
-            payments = payments.Where(p => p.InvoiceId.Id == query.InvoiceId.Value);
+        {
+            // Compare through the value object: EF cannot translate member
+            // access on a converted property (p.InvoiceId.Id), but it can
+            // translate equality against a converted parameter.
+            var invoiceId = new InvoiceId(query.InvoiceId.Value);
+            payments = payments.Where(p => p.InvoiceId == invoiceId);
+        }
 
         if (statusFilter.HasValue)
             payments = payments.Where(p => p.Status == statusFilter.Value);
