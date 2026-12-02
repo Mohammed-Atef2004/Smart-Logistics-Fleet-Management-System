@@ -49,6 +49,14 @@ public class ErrorStatusMapperTests
     // Infrastructure
     [InlineData("Email.SendFailed", 503)]
     [InlineData("Email.RemoteServiceError", 503)]
+    // AI provider
+    [InlineData("Ai.NotConfigured", 503)]
+    [InlineData("Ai.AuthenticationFailed", 503)]
+    [InlineData("Ai.UpstreamFailure", 502)]
+    [InlineData("Ai.InvalidResponse", 502)]
+    [InlineData("Ai.Timeout", 504)]
+    [InlineData("Ai.RateLimited", 429)]
+    [InlineData("Ai.UnsupportedDocument", 415)]
     // Internal
     [InlineData("User.InvalidIdentityReference", 500)]
     [InlineData("User.Security.TokenGenerationFailed", 500)]

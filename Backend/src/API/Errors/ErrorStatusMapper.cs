@@ -88,6 +88,13 @@ public static class ErrorStatusMapper
             ["Email.SendFailed"] = StatusCodes.Status503ServiceUnavailable,
             ["Email.RemoteServiceError"] = StatusCodes.Status503ServiceUnavailable,
             ["Payment.Failed"] = StatusCodes.Status502BadGateway,
+            ["Ai.NotConfigured"] = StatusCodes.Status503ServiceUnavailable,
+            ["Ai.AuthenticationFailed"] = StatusCodes.Status503ServiceUnavailable,
+            ["Ai.UpstreamFailure"] = StatusCodes.Status502BadGateway,
+            ["Ai.InvalidResponse"] = StatusCodes.Status502BadGateway,
+            ["Ai.Timeout"] = StatusCodes.Status504GatewayTimeout,
+            ["Ai.RateLimited"] = StatusCodes.Status429TooManyRequests,
+            ["Ai.UnsupportedDocument"] = StatusCodes.Status415UnsupportedMediaType,
 
             // ── Internal invariant violations ─────────────────────────────
             ["User.InvalidIdentityReference"] = StatusCodes.Status500InternalServerError,
