@@ -22,21 +22,21 @@ namespace Infrastructure.Persistence.Configurations
 
             builder.Property(a => a.Action)
                 .IsRequired()
-                .HasMaxLength(100);
+                .HasMaxLength(AuditLog.MaxActionLength);
 
             builder.Property(a => a.EntityType)
                 .IsRequired()
-                .HasMaxLength(100);
+                .HasMaxLength(AuditLog.MaxEntityTypeLength);
 
             builder.Property(a => a.EntityId).IsRequired();
 
             builder.Property(a => a.IpAddress)
-                .HasMaxLength(45);   // IPv6 max length
+                .HasMaxLength(AuditLog.MaxIpAddressLength);
 
             builder.Property(a => a.Succeeded).IsRequired();
 
             builder.Property(a => a.FailureReason)
-                .HasMaxLength(500);
+                .HasMaxLength(AuditLog.MaxFailureReasonLength);
 
             builder.Property(a => a.OccurredAt).IsRequired();
 
