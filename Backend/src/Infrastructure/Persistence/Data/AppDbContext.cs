@@ -1,6 +1,7 @@
 ﻿using Domain.Claims;
 using Domain.Drivers;
 using Domain.Inventory;
+using Domain.Invoices;
 using Domain.Payments;
 using Domain.SharedKernel;
 using Domain.Shifts;
