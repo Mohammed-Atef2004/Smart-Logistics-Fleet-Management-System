@@ -1,5 +1,6 @@
 ﻿using Domain.Payments;
 using Domain.Payments.Enums;
+using Domain.Payments.Errors;
 using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Payments.Queries;
@@ -7,10 +8,10 @@ namespace Application.Features.Payments.Queries;
 public record GetPaymentHistoryQuery(
     Guid? InvoiceId = null,
     string? Status = null
-) : IRequest<IReadOnlyList<PaymentListItemDto>>;
+) : IRequest<Result<IReadOnlyList<PaymentListItemDto>>>;
 
 public sealed class GetPaymentHistoryHandler
-    : IRequestHandler<GetPaymentHistoryQuery, IReadOnlyList<PaymentListItemDto>>
+    : IRequestHandler<GetPaymentHistoryQuery, Result<IReadOnlyList<PaymentListItemDto>>>
 {
     private readonly IPaymentRepository _paymentRepository;
 
@@ -19,50 +20,45 @@ public sealed class GetPaymentHistoryHandler
         _paymentRepository = paymentRepository;
     }
 
-    public async Task<IReadOnlyList<PaymentListItemDto>> Handle(
+    public async Task<Result<IReadOnlyList<PaymentListItemDto>>> Handle(
         GetPaymentHistoryQuery query,
         CancellationToken cancellationToken)
     {
-        IQueryable<Payment> payments = _paymentRepository.Query;
+        PaymentStatus? statusFilter = null;
 
-        // =========================
-        // Filter by InvoiceId
-        // =========================
+        if (!string.IsNullOrWhiteSpace(query.Status))
+        {
+            // Enum.TryParse alone accepts numeric strings such as "99".
+            if (!Enum.TryParse<PaymentStatus>(query.Status, ignoreCase: true, out var parsed)
+                || !Enum.IsDefined(parsed))
+                return Result<IReadOnlyList<PaymentListItemDto>>.Failure(
+                    PaymentErrors.InvalidStatus);
+
+            statusFilter = parsed;
+        }
+
+        var payments = _paymentRepository.Query;
+
         if (query.InvoiceId.HasValue)
-        {
-            payments = payments.Where(p =>
-                p.InvoiceId.Id == query.InvoiceId.Value);
-        }
+            payments = payments.Where(p => p.InvoiceId.Id == query.InvoiceId.Value);
 
-        // =========================
-        // Filter by Status
-        // =========================
-        if (!string.IsNullOrWhiteSpace(query.Status) &&
-            Enum.TryParse<PaymentStatus>(query.Status, out var status))
-        {
-            payments = payments.Where(p => p.Status == status);
-        }
+        if (statusFilter.HasValue)
+            payments = payments.Where(p => p.Status == statusFilter.Value);
 
-        // =========================
-        // Execute Query
-        // =========================
         var result = await payments
             .OrderByDescending(p => p.Transaction!.ProcessedAt)
             .ToListAsync(cancellationToken);
 
-        // =========================
-        // Map to DTO
-        // =========================
-        return result
+        var response = result
             .Select(p => new PaymentListItemDto(
                 Id: p.Id.Value,
                 InvoiceId: p.InvoiceId.Id,
                 Amount: p.Amount,
                 Status: p.Status.ToString(),
                 PaymentMethodType: p.Method.Type,
-                ProcessedAt: p.Transaction?.ProcessedAt
-            ))
-            .ToList()
-            .AsReadOnly();
+                ProcessedAt: p.Transaction?.ProcessedAt))
+            .ToList();
+
+        return Result<IReadOnlyList<PaymentListItemDto>>.Success(response);
     }
 }

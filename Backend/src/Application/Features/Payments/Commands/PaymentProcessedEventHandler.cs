@@ -1,38 +1,62 @@
 ﻿using Domain.Invoices;
-using Domain.Invoices.ValueObjects;
 using Domain.Payments.Events;
-using Microsoft.EntityFrameworkCore;
 
-namespace Application.Payments.EventHandlers
+namespace Application.Payments.EventHandlers;
+
+/// <summary>
+/// Marks the invoice as paid when its payment is processed.
+/// The read must be tracked (the generic query root is no-tracking) and the
+/// aggregate result must be observed: a payment event can arrive after the
+/// invoice was already paid or cancelled.
+/// </summary>
+public sealed class PaymentProcessedEventHandler : INotificationHandler<PaymentProcessedEvent>
 {
-    
-    public sealed class PaymentProcessedEventHandler : INotificationHandler<PaymentProcessedEvent>
+    private readonly IInvoiceRepository _invoiceRepository;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ILogger<PaymentProcessedEventHandler> _logger;
+
+    public PaymentProcessedEventHandler(
+        IInvoiceRepository invoiceRepository,
+        IUnitOfWork unitOfWork,
+        ILogger<PaymentProcessedEventHandler> logger)
     {
-        private readonly IInvoiceRepository _invoiceRepository;
-        private readonly IUnitOfWork _unitOfWork;
+        _invoiceRepository = invoiceRepository;
+        _unitOfWork = unitOfWork;
+        _logger = logger;
+    }
 
-        public PaymentProcessedEventHandler(
-            IInvoiceRepository invoiceRepository,
-            IUnitOfWork unitOfWork)
+    public async Task Handle(
+        PaymentProcessedEvent notification,
+        CancellationToken cancellationToken)
+    {
+        var invoice = await _invoiceRepository.GetByIdAsync(
+            notification.InvoiceId,
+            cancellationToken);
+
+        if (invoice is null)
         {
-            _invoiceRepository = invoiceRepository;
-            _unitOfWork = unitOfWork;
+            _logger.LogWarning(
+                "Payment {PaymentId} references unknown invoice {InvoiceId}.",
+                notification.PaymentId,
+                notification.InvoiceId);
+
+            return;
         }
 
-        public async Task Handle(PaymentProcessedEvent notification, CancellationToken cancellationToken)
+        var result = invoice.Pay();
+
+        if (result.IsFailure)
         {
-            var invoice = await _invoiceRepository.EntityQuery.FirstOrDefaultAsync(
-                x=>x.Id==
+            _logger.LogWarning(
+                "Could not mark invoice {InvoiceId} as paid for payment {PaymentId}: {Code}.",
                 notification.InvoiceId,
-                cancellationToken);
+                notification.PaymentId,
+                result.Error.Code);
 
-            if (invoice is null)
-                return; // log it in production - Ù…ÙØ±ÙˆØ¶ Ù…Ø§ ÙŠØ­ØµÙ„Ø´ Ø¯Ù‡
-
-            invoice.Pay();
-
-            _invoiceRepository.Update(invoice);
-            await _unitOfWork.CompleteAsync(cancellationToken);
+            return;
         }
+
+        _invoiceRepository.Update(invoice);
+        await _unitOfWork.CompleteAsync(cancellationToken);
     }
 }

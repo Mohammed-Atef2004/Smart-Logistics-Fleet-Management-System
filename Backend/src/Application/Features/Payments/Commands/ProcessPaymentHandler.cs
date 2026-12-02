@@ -1,7 +1,9 @@
 ﻿using Domain.Invoices;
+using Domain.Invoices.Enums;
 using Domain.Invoices.ValueObjects;
 using Domain.Payments;
-using Microsoft.EntityFrameworkCore;
+using Domain.Payments.Enums;
+using Domain.Payments.Errors;
 
 namespace Application.Payments.Commands.ProcessPayment;
 
@@ -29,62 +31,65 @@ public sealed class ProcessPaymentHandler
         ProcessPaymentCommand command,
         CancellationToken cancellationToken)
     {
-        var invoice = await _invoiceRepository.EntityQuery
-            .FirstOrDefaultAsync(
-                x => x.Id == new InvoiceId(command.InvoiceId),
-                cancellationToken);
+        if (command.InvoiceId == Guid.Empty)
+            return Result<Guid>.Failure(InvoiceErrors.InvalidId);
+
+        var invoice = await _invoiceRepository.GetByIdAsync(
+            new InvoiceId(command.InvoiceId),
+            cancellationToken);
 
         if (invoice is null)
             return Result<Guid>.Failure(InvoiceErrors.NotFound);
 
-        var methodResult = command.PaymentMethodType switch
-        {
-            "Cash" => PaymentMethod.Cash(),
-            "BankTransfer" => PaymentMethod.BankTransfer(),
-            "CreditCard" => PaymentMethod.CreditCard(
-                command.Provider!,
-                command.Last4Digits!),
+        // Only an issued invoice can be paid. Rejecting here avoids charging a
+        // draft/cancelled invoice and keeps the payment aggregate consistent.
+        if (invoice.Status == InvoiceStatus.Paid)
+            return Result<Guid>.Failure(InvoiceErrors.Paid);
 
-            _ => Result<PaymentMethod>.Failure(
-                new Error("Payment.InvalidMethod", "Invalid payment method"))
-        };
+        if (invoice.Status != InvoiceStatus.Issued)
+            return Result<Guid>.Failure(InvoiceErrors.NotIssued);
+
+        var methodResult = PaymentMethod.Create(
+            command.PaymentMethodType,
+            command.Provider,
+            command.Last4Digits);
 
         if (methodResult.IsFailure)
             return Result<Guid>.Failure(methodResult.Error);
 
-        var paymentResult = Payment.Create(
-            new InvoiceId(command.InvoiceId),
-            command.Amount,
-            methodResult.Value);
+        var paymentResult = Payment.Create(invoice.Id, command.Amount, methodResult.Value);
 
         if (paymentResult.IsFailure)
             return Result<Guid>.Failure(paymentResult.Error);
 
         var payment = paymentResult.Value;
 
-        var gatewayResult = await _paymentGateway.ProcessAsync(
-            payment,
-            cancellationToken);
+        var gatewayResult = await _paymentGateway.ProcessAsync(payment, cancellationToken);
 
         if (gatewayResult.IsSuccess)
         {
-            payment.Process(gatewayResult.TransactionReference);
+            var processResult = payment.Process(gatewayResult.TransactionReference);
+            if (processResult.IsFailure)
+                return Result<Guid>.Failure(processResult.Error);
         }
         else
         {
-            payment.Fail(
+            var failResult = payment.Fail(
                 gatewayResult.TransactionReference,
                 gatewayResult.FailureReason ?? "Unknown error");
+
+            if (failResult.IsFailure)
+                return Result<Guid>.Failure(failResult.Error);
         }
 
-        await _paymentRepository.AddAsync(payment);
+        // Persist both successful and failed attempts so the history is complete.
+        await _paymentRepository.AddAsync(payment, cancellationToken);
         await _unitOfWork.CompleteAsync(cancellationToken);
 
-        return payment.Status == Domain.Payments.Enums.PaymentStatus.Failed
-            ? Result<Guid>.Failure(
-                new Error(
-                    "Payment.Failed",
-                    gatewayResult.FailureReason ?? "Payment processing failed"))
+        return payment.Status == PaymentStatus.Failed
+            ? Result<Guid>.Failure(new Error(
+                PaymentErrors.Failed.Code,
+                gatewayResult.FailureReason ?? PaymentErrors.Failed.Message))
             : Result<Guid>.Success(payment.Id.Value);
     }
 }
