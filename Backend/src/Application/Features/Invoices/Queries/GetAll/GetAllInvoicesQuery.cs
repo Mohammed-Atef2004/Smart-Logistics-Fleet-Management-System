@@ -1,6 +1,5 @@
-﻿using Application.Features.Invoices.Queries.GetById;
-
-namespace Application.Features.Invoices.Queries.GetAll
+﻿namespace Application.Features.Invoices.Queries.GetAll
 {
-    public record GetAllInvoicesQuery: IRequest<List<GetInvoiceByIdResponse>>;
+    public sealed record GetAllInvoicesQuery
+        : IRequest<Result<IReadOnlyList<InvoiceSummaryResponse>>>;
 }

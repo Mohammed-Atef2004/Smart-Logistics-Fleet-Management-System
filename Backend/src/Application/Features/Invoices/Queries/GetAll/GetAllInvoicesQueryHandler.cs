@@ -1,29 +1,33 @@
-﻿using Application.Features.Invoices.Queries.GetById;
-using Domain.Invoices;
+﻿using Domain.Invoices;
+using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Invoices.Queries.GetAll
 {
-    public sealed class GetAllInvoicesQueryHandler : IRequestHandler<GetAllInvoicesQuery, List<GetInvoiceByIdResponse>>
+    public sealed class GetAllInvoicesQueryHandler
+        : IRequestHandler<GetAllInvoicesQuery, Result<IReadOnlyList<InvoiceSummaryResponse>>>
     {
-        private readonly IUnitOfWork _unitOfWork;
         private readonly IInvoiceRepository _invoiceRepository;
 
-        public GetAllInvoicesQueryHandler(IUnitOfWork unitOfWork, IInvoiceRepository invoiceRepository)
-        {
-            _unitOfWork = unitOfWork;
-            _invoiceRepository = invoiceRepository;
-        }
+        public GetAllInvoicesQueryHandler(IInvoiceRepository invoiceRepository)
+            => _invoiceRepository = invoiceRepository;
 
-        public Task<List<GetInvoiceByIdResponse>> Handle(GetAllInvoicesQuery request, CancellationToken cancellationToken)
+        public async Task<Result<IReadOnlyList<InvoiceSummaryResponse>>> Handle(
+            GetAllInvoicesQuery request,
+            CancellationToken cancellationToken)
         {
-            var invoices = _invoiceRepository.EntityQuery.ToList();
-            var response = invoices.Select(invoice => new GetInvoiceByIdResponse
-            {
-                Id = invoice.Id,
-                Status = invoice.Status,
-                Price = invoice.TotalPrice,
-            }).ToList();
-            return Task.FromResult(response);
+            var invoices = await _invoiceRepository.EntityQuery
+                .OrderByDescending(invoice => invoice.CreatedAt)
+                .ToListAsync(cancellationToken);
+
+            var response = invoices
+                .Select(invoice => new InvoiceSummaryResponse(
+                    invoice.Id.Id,
+                    invoice.Status.ToString(),
+                    invoice.TotalPrice,
+                    invoice.Items.Count))
+                .ToList();
+
+            return Result<IReadOnlyList<InvoiceSummaryResponse>>.Success(response);
         }
     }
 }

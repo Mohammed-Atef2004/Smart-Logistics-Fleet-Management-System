@@ -1,12 +1,16 @@
-﻿using Domain.Invoices.Enums;
-using Domain.Invoices.ValueObjects;
-
-namespace Application.Features.Invoices.Queries.GetById
+﻿namespace Application.Features.Invoices.Queries.GetById
 {
-    public class GetInvoiceByIdResponse
-    {
-        public InvoiceId Id { get; set; }
-        public decimal Price { get; set; }
-        public InvoiceStatus Status { get; set; }
-    }
+    /// <summary>Invoice details, including every line and its computed total.</summary>
+    public sealed record GetInvoiceByIdResponse(
+        Guid Id,
+        string Status,
+        decimal TotalPrice,
+        IReadOnlyList<InvoiceItemResponse> Items);
+
+    /// <summary>A single invoice line. <see cref="LineTotal"/> is price x quantity.</summary>
+    public sealed record InvoiceItemResponse(
+        string Description,
+        decimal Price,
+        int Quantity,
+        decimal LineTotal);
 }

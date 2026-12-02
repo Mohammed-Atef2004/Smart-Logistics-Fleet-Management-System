@@ -1,6 +1,4 @@
 ﻿using Domain.Invoices;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Migrations.Operations;
 
 namespace Application.Features.Invoices.Commands.Issue
 {
@@ -9,23 +7,30 @@ namespace Application.Features.Invoices.Commands.Issue
         private readonly IUnitOfWork _unitOfWork;
         private readonly IInvoiceRepository _invoiceRepository;
 
-        public IssueInvoiceCommandHandler(IUnitOfWork unitOfWork, IInvoiceRepository invoiceRepository)
+        public IssueInvoiceCommandHandler(
+            IUnitOfWork unitOfWork,
+            IInvoiceRepository invoiceRepository)
         {
             _unitOfWork = unitOfWork;
             _invoiceRepository = invoiceRepository;
         }
 
-        public Task<Result> Handle(IssueInvoiceCommand request, CancellationToken cancellationToken)
+        public async Task<Result> Handle(
+            IssueInvoiceCommand request,
+            CancellationToken cancellationToken)
         {
-            var invoice = _invoiceRepository.EntityQuery.FirstOrDefaultAsync(x => x.Id == request.invoiceId).Result;
-            if (invoice == null)
-            {
-                return Task.FromResult(Result.Failure(InvoiceErrors.NotFound));
-            }   
-            invoice.Issue();
+            var invoice = await _invoiceRepository.GetByIdAsync(request.InvoiceId, cancellationToken);
+            if (invoice is null)
+                return Result.Failure(InvoiceErrors.NotFound);
+
+            var result = invoice.Issue();
+            if (result.IsFailure)
+                return result;
+
             _invoiceRepository.Update(invoice);
-            _unitOfWork.CompleteAsync(cancellationToken);
-            return Task.FromResult(Result.Success());
+            await _unitOfWork.CompleteAsync(cancellationToken);
+
+            return Result.Success();
         }
     }
 }

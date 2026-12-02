@@ -2,6 +2,5 @@
 
 namespace Application.Features.Invoices.Commands.Cancel
 {
-    public record CancelInvoiceCommand
-    (InvoiceId invoiceId): IRequest<Result>;
+    public sealed record CancelInvoiceCommand(InvoiceId InvoiceId) : IRequest<Result>;
 }

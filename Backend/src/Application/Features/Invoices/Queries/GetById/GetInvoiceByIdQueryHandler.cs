@@ -3,31 +3,38 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Invoices.Queries.GetById
 {
-    public sealed class GetInvoiceByIdQueryHandler : IRequestHandler<GetInvoiceByIdQuery, GetInvoiceByIdResponse>
+    public sealed class GetInvoiceByIdQueryHandler
+        : IRequestHandler<GetInvoiceByIdQuery, Result<GetInvoiceByIdResponse>>
     {
-        private readonly IUnitOfWork _unitOfWork;
         private readonly IInvoiceRepository _invoiceRepository;
 
-        public GetInvoiceByIdQueryHandler(IUnitOfWork unitOfWork, IInvoiceRepository invoiceRepository)
-        {
-            _unitOfWork = unitOfWork;
-            _invoiceRepository = invoiceRepository;
-        }
+        public GetInvoiceByIdQueryHandler(IInvoiceRepository invoiceRepository)
+            => _invoiceRepository = invoiceRepository;
 
-        public  Task<GetInvoiceByIdResponse> Handle(GetInvoiceByIdQuery request, CancellationToken cancellationToken)
+        public async Task<Result<GetInvoiceByIdResponse>> Handle(
+            GetInvoiceByIdQuery request,
+            CancellationToken cancellationToken)
         {
-            var invoice = _invoiceRepository.EntityQuery.FirstOrDefaultAsync(x => x.Id == request.invoiceId).Result;
-            if (invoice == null)
-            {
-                return  Task.FromResult<GetInvoiceByIdResponse>(null);
-            }
-            var response = new GetInvoiceByIdResponse
-            {
-                Id = invoice.Id,
-                Status = invoice.Status,
-                Price = invoice.TotalPrice,
-            };
-            return  Task.FromResult(response);
+            // Owned invoice items are loaded with the aggregate automatically.
+            var invoice = await _invoiceRepository.EntityQuery
+                .FirstOrDefaultAsync(x => x.Id == request.InvoiceId, cancellationToken);
+
+            if (invoice is null)
+                return Result<GetInvoiceByIdResponse>.Failure(InvoiceErrors.NotFound);
+
+            var response = new GetInvoiceByIdResponse(
+                invoice.Id.Id,
+                invoice.Status.ToString(),
+                invoice.TotalPrice,
+                invoice.Items
+                    .Select(item => new InvoiceItemResponse(
+                        item.Description,
+                        item.Price,
+                        item.Quantity,
+                        item.LineTotal))
+                    .ToList());
+
+            return Result<GetInvoiceByIdResponse>.Success(response);
         }
     }
 }
