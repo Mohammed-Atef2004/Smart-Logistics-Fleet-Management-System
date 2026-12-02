@@ -1,6 +1,4 @@
-﻿using Application.Common.Interfaces;
-
-using Domain.Claims;
+﻿using Domain.Claims;
 using Domain.Claims.Enums;
 using Domain.Claims.ValueObjects;
 using Infrastructure.Persistence.Data;
@@ -13,9 +11,10 @@ public sealed class ClaimRepository : IClaimRepository
 {
     private readonly AppDbContext _context;
 
-    public IQueryable<InsuranceClaim> EntityQuery => _context.InsuranceClaims;
-
     public ClaimRepository(AppDbContext context) => _context = context;
+
+    /// <summary>Read-side query root. Tracking is opt-in via <see cref="GetByIdAsync"/>.</summary>
+    public IQueryable<InsuranceClaim> EntityQuery => _context.InsuranceClaims.AsNoTracking();
 
     public async Task<InsuranceClaim?> GetByIdAsync(
         ClaimId id,
@@ -30,6 +29,7 @@ public sealed class ClaimRepository : IClaimRepository
         CancellationToken cancellationToken = default)
     {
         return await _context.InsuranceClaims
+            .AsNoTracking()
             .FirstOrDefaultAsync(c => c.ClaimNumber == claimNumber, cancellationToken);
     }
 
@@ -38,6 +38,7 @@ public sealed class ClaimRepository : IClaimRepository
         CancellationToken cancellationToken = default)
     {
         return await _context.InsuranceClaims
+            .AsNoTracking()
             .Where(c => c.ShipmentId == shipmentId)
             .OrderByDescending(c => c.SubmittedAt)
             .ToListAsync(cancellationToken);
@@ -48,6 +49,7 @@ public sealed class ClaimRepository : IClaimRepository
         CancellationToken cancellationToken = default)
     {
         return await _context.InsuranceClaims
+            .AsNoTracking()
             .Where(c => c.CustomerId == customerId)
             .OrderByDescending(c => c.SubmittedAt)
             .ToListAsync(cancellationToken);
@@ -58,36 +60,27 @@ public sealed class ClaimRepository : IClaimRepository
         CancellationToken cancellationToken = default)
     {
         return await _context.InsuranceClaims
+            .AsNoTracking()
             .Where(c => c.Status == status)
             .OrderBy(c => c.SubmittedAt)  // oldest first (FIFO review)
             .ToListAsync(cancellationToken);
     }
 
-    public async Task AddAsync(InsuranceClaim claim, CancellationToken cancellationToken = default)
-    {
-        await _context.InsuranceClaims.AddAsync(claim, cancellationToken);
-    }
-
-    public void Update(InsuranceClaim claim)
-    {
-        _context.InsuranceClaims.Update(claim);
-    }
-
-
     public Task AddAsync(InsuranceClaim entity)
-    {
-        return _context.InsuranceClaims.AddAsync(entity).AsTask();
-    }
+        => _context.InsuranceClaims.AddAsync(entity).AsTask();
+
+    public void Update(InsuranceClaim entity)
+        => _context.InsuranceClaims.Update(entity);
 
     public void Delete(InsuranceClaim entity)
-    {
-        _context.InsuranceClaims.Remove(entity);
-    }
+        => _context.InsuranceClaims.Remove(entity);
 
     public Task<int> CountAsync(Expression<Func<InsuranceClaim, bool>>? predicate = null)
     {
+        var query = _context.InsuranceClaims.AsNoTracking();
+
         return predicate is null
-            ? _context.InsuranceClaims.CountAsync()
-            : _context.InsuranceClaims.CountAsync(predicate);
+            ? query.CountAsync()
+            : query.CountAsync(predicate);
     }
 }
