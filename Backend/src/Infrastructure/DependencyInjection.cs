@@ -51,8 +51,10 @@ namespace Infrastructure.Persistence
                 configuration.GetSection(Application.Common.Settings.EmailSettings.SectionName));
 
             services.AddScoped<IVehicleRepository, VehicleRepository>();
+            services.AddScoped<IVehicleFuelReadingRepository, VehicleFuelReadingRepository>();
             services.AddScoped<IWarehouseRepository, WarehouseRepository>();
             services.AddScoped<IInventoryItemRepository, InventoryItemRepository>();
+            services.AddScoped<IInventoryMovementRepository, InventoryMovementRepository>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IInvoiceRepository, InvoiceRepository>();
             services.AddScoped<IClaimRepository,ClaimRepository>();

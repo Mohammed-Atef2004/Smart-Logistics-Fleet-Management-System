@@ -31,10 +31,12 @@ namespace Infrastructure.Persistence.Data
     public class AppDbContext : IdentityDbContext<ApplicationUser>
     {
         public DbSet<Vehicle> Vehicles { get; set; }
+        public DbSet<VehicleFuelReading> VehicleFuelReadings { get; set; }
         public DbSet<Driver> Drivers { get; set; }
         public DbSet<Shift> Shifts { get; set; }
         public DbSet<Shipment> Shipments { get; set; }
         public DbSet<InventoryItem> InventoryItems { get; set; }
+        public DbSet<InventoryMovement> InventoryMovements { get; set; }
         public DbSet<Warehouse> Warehouse { get; set; }
         public DbSet<InsuranceClaim> InsuranceClaims { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
