@@ -1,12 +1,21 @@
+using Domain.Payments.Errors;
 using Domain.SharedKernel;
 
 namespace Domain.Payments
 {
-    public record PaymentMethod
+    /// <summary>
+    /// Payment instrument. Type is canonicalised (case-insensitive) and credit
+    /// card data is validated before the value object is created.
+    /// </summary>
+    public sealed record PaymentMethod
     {
-        public string Type { get; init; }       // e.g. "CreditCard", "BankTransfer", "Cash"
-        public string? Provider { get; init; }  // e.g. "Visa", "MasterCard" - optional
-        public string? Last4Digits { get; init; } // Optional, card only
+        public const int MaxProviderLength = 100;
+
+        private static readonly string[] AllowedTypes = ["CreditCard", "BankTransfer", "Cash"];
+
+        public string Type { get; init; } = default!;
+        public string? Provider { get; init; }
+        public string? Last4Digits { get; init; }
 
         private PaymentMethod() { }
 
@@ -17,24 +26,55 @@ namespace Domain.Payments
             Last4Digits = last4Digits;
         }
 
-        public static Result<PaymentMethod> Create(string type, string? provider = null, string? last4Digits = null)
+        public static Result<PaymentMethod> Create(
+            string? type,
+            string? provider = null,
+            string? last4Digits = null)
         {
-            if (string.IsNullOrWhiteSpace(type))
-                return Result<PaymentMethod>.Failure(new Error("PaymentMethod.InvalidType", "Payment method type is required"));
+            var normalizedType = type?.Trim();
 
-            var allowed = new[] { "CreditCard", "BankTransfer", "Cash" };
-            if (!allowed.Contains(type))
-                return Result<PaymentMethod>.Failure(new Error("PaymentMethod.InvalidType", $"Payment method must be one of: {string.Join(", ", allowed)}"));
+            if (string.IsNullOrWhiteSpace(normalizedType))
+                return Result<PaymentMethod>.Failure(PaymentErrors.InvalidMethod);
 
-            if (type == "CreditCard" && last4Digits != null && last4Digits.Length != 4)
-                return Result<PaymentMethod>.Failure(new Error("PaymentMethod.InvalidCard", "Last 4 digits must be exactly 4 characters"));
+            // Accept any casing but store the canonical name.
+            var canonicalType = AllowedTypes.FirstOrDefault(allowed =>
+                string.Equals(allowed, normalizedType, StringComparison.OrdinalIgnoreCase));
 
-            return Result<PaymentMethod>.Success(new PaymentMethod(type, provider, last4Digits));
+            if (canonicalType is null)
+                return Result<PaymentMethod>.Failure(PaymentErrors.InvalidMethod);
+
+            var normalizedProvider = provider?.Trim();
+
+            if (normalizedProvider?.Length > MaxProviderLength)
+                return Result<PaymentMethod>.Failure(PaymentErrors.InvalidMethod);
+
+            if (canonicalType == "CreditCard")
+            {
+                if (string.IsNullOrWhiteSpace(normalizedProvider))
+                    return Result<PaymentMethod>.Failure(PaymentErrors.ProviderRequired);
+
+                var normalizedLast4 = last4Digits?.Trim();
+
+                if (normalizedLast4 is null
+                    || normalizedLast4.Length != 4
+                    || !normalizedLast4.All(char.IsDigit))
+                    return Result<PaymentMethod>.Failure(PaymentErrors.InvalidCard);
+
+                return Result<PaymentMethod>.Success(
+                    new PaymentMethod(canonicalType, normalizedProvider, normalizedLast4));
+            }
+
+            // Card-only data is meaningless for the other methods.
+            return Result<PaymentMethod>.Success(
+                new PaymentMethod(canonicalType, normalizedProvider, null));
         }
 
         // Convenience factory methods
         public static Result<PaymentMethod> Cash() => Create("Cash");
+
         public static Result<PaymentMethod> BankTransfer() => Create("BankTransfer");
-        public static Result<PaymentMethod> CreditCard(string provider, string last4Digits) => Create("CreditCard", provider, last4Digits);
+
+        public static Result<PaymentMethod> CreditCard(string provider, string last4Digits)
+            => Create("CreditCard", provider, last4Digits);
     }
 }

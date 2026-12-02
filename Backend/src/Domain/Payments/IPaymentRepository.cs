@@ -9,8 +9,10 @@ namespace Domain.Payments;
 /// </summary>
 public interface IPaymentRepository
 {
+    /// <summary>Deferred query root for read-side composition (no tracking).</summary>
     IQueryable<Payment> Query { get; }
 
+    /// <summary>Tracked lookup for write flows such as refunds.</summary>
     Task<Payment?> GetByIdAsync(PaymentId id, CancellationToken cancellationToken = default);
 
     Task<Payment?> GetByInvoiceIdAsync(Guid invoiceId, CancellationToken cancellationToken = default);
