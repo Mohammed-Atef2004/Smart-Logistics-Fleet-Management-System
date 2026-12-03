@@ -12,6 +12,9 @@ namespace Domain.Vehicles;
 /// </summary>
 public interface IVehicleRepository : IVehicleUniquenessChecker
 {
+    /// <summary>Deferred query root for read-side composition (no tracking).</summary>
+    IQueryable<Vehicle> EntityQuery { get; }
+
     /// <summary>Get vehicle by its strongly-typed ID.</summary>
     Task<Vehicle?> GetByIdAsync(VehicleId id, CancellationToken cancellationToken = default);
 
@@ -23,6 +26,14 @@ public interface IVehicleRepository : IVehicleUniquenessChecker
 
     /// <summary>Get all available vehicles (ready for assignment).</summary>
     Task<IReadOnlyList<Vehicle>> GetAvailableVehiclesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Read-side snapshot of every vehicle with its maintenance history.
+    /// Used by the maintenance forecast, which needs the schedules but must
+    /// not mutate anything.
+    /// </summary>
+    Task<IReadOnlyList<Vehicle>> GetAllWithMaintenanceAsync(
+        CancellationToken cancellationToken = default);
 
     /// <summary>Get vehicles by status.</summary>
     Task<IReadOnlyList<Vehicle>> GetByStatusAsync(VehicleStatus status, CancellationToken cancellationToken = default);

@@ -16,6 +16,8 @@ public sealed class FakeVehicleRepository : IVehicleRepository
 
     public List<Vehicle> Added { get; } = [];
 
+    public IQueryable<Vehicle> EntityQuery => _vehicles.Values.AsQueryable();
+
     public FakeVehicleRepository(params Vehicle[] seed)
     {
         foreach (var vehicle in seed)
@@ -36,6 +38,11 @@ public sealed class FakeVehicleRepository : IVehicleRepository
 
     public Task<IReadOnlyList<Vehicle>> GetAvailableVehiclesAsync(CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<Vehicle>>(_vehicles.Values.Where(v => v.Status == VehicleStatus.Available).ToList());
+
+    public Task<IReadOnlyList<Vehicle>> GetAllWithMaintenanceAsync(CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<Vehicle>>(_vehicles.Values
+            .OrderBy(v => v.PlateNumber.Value)
+            .ToList());
 
     public Task<IReadOnlyList<Vehicle>> GetByStatusAsync(VehicleStatus status, CancellationToken cancellationToken = default)
         => Task.FromResult<IReadOnlyList<Vehicle>>(_vehicles.Values.Where(v => v.Status == status).ToList());
