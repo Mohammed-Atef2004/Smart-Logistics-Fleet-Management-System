@@ -430,7 +430,10 @@ export class AppShellComponent {
   private readonly navGroups: NavGroup[] = [
     {
       label: 'Overview',
-      items: [{ label: 'Control Tower', route: '/dashboard', icon: 'dashboard' }]
+      items: [
+        { label: 'Control Tower', route: '/dashboard', icon: 'dashboard' },
+        { label: 'AI Operations', route: '/ai', icon: 'shield' }
+      ]
     },
     {
       label: 'Fleet & Logistics',

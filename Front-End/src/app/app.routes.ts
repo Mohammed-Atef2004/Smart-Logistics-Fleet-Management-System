@@ -50,6 +50,11 @@ export const routes: Routes = [
           import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent)
       },
       {
+        path: 'ai',
+        loadComponent: () =>
+          import('./features/ai/ai-operations.component').then((m) => m.AiOperationsComponent)
+      },
+      {
         path: 'shipments',
         loadComponent: () =>
           import('./features/shipments/shipments-list.component').then((m) => m.ShipmentsListComponent)
