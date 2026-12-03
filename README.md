@@ -271,6 +271,36 @@ Handlers persist through `IUnitOfWork.CompleteAsync(cancellationToken)`; there a
 
 ---
 
+### AI Integration
+
+Six analytical capabilities are AI-assisted: maintenance forecasting, fuel
+anomaly detection, claim risk scoring, claim document extraction, inventory
+demand forecasting, and shipment ETA prediction. A fleet assistant answers
+natural-language questions over a read-only snapshot.
+
+The deterministic result is always the source of truth:
+
+- Each feature computes a deterministic baseline with a pure calculator
+  (`MaintenanceRiskCalculator`, `FuelAnomalyDetector`, `ClaimRiskCalculator`,
+  `DemandForecastCalculator`, `EtaEstimator`), so it is unit-testable and works
+  without any provider.
+- An optional model call enriches the baseline with a short narrative. Any
+  provider, timeout or parsing failure degrades to the deterministic result
+  (`aiUsed = false`) instead of failing the request.
+- The model is reached through `IAiService`; `OpenAiService` is the registered
+  implementation and calls the OpenAI chat-completions API over a typed
+  `HttpClient`.
+- Model output is treated as untrusted: prompts fence the data, JSON is parsed
+  strictly, scores and quantities are clamped, and invalid output falls back.
+- AI is disabled by default (`Ai:Enabled = false`), so the suite and local runs
+  never depend on a live provider.
+
+Two append-only history tables support the analytical features, because the
+aggregates only store current snapshots: `VehicleFuelReadings` (per-reading
+consumption and odometer delta) and `InventoryMovements` (every stock change).
+
+---
+
 ### Exception Handling
 
 Unexpected and infrastructure exceptions never reach the client raw. A single
@@ -437,6 +467,17 @@ Handler
 - Rejection reasons and descriptions are trimmed and length-bounded
 - Payment processing on approved claims
 
+### AI-Enhanced Analytics
+- Predictive maintenance — per-vehicle risk from overdue schedules and odometer readings
+- Fuel anomaly detection — consumption spikes measured against each vehicle's own baseline
+- Claim risk/fraud scoring — explainable score from amount, customer history, documents and itemisation
+- Claim document extraction — structured fields from text or image documents, with strict validation and warnings
+- Inventory demand forecasting — average outflow, reorder point and suggested order quantity
+- Shipment ETA prediction — predicted delivery date, confidence score and delay risk
+- Fleet assistant — natural-language answers over a read-only fleet snapshot
+
+Every endpoint returns its deterministic result even when the AI provider is disabled; the model only adds a narrative, and `aiUsed` reports whether it was used.
+
 ### Financial Operations
 - Invoice lifecycle: Draft → Issued → Paid / Cancelled, with Draft-only item edits
 - Line totals (`price × quantity`) and an invoice total derived from them
@@ -459,6 +500,24 @@ Handler
 - Token blacklisting for logout revocation
 - Role-Based and Claims-Based Authorization
 - Account lock/unlock, deactivation, reactivation
+
+---
+
+## AI Endpoints
+
+All AI endpoints live under `api/ai` and share the deterministic-first contract.
+
+| Method | Route | Purpose |
+|--------|-------|---------|
+| `GET` | `api/ai/maintenance-forecast?vehicleId=` | Maintenance risk forecast (all vehicles when omitted) |
+| `GET` | `api/ai/fuel-anomalies?vehicleId=&lookbackDays=90` | Fuel consumption anomalies |
+| `GET` | `api/ai/inventory/demand-forecast?inventoryItemId=&lookbackDays=90&horizonDays=30` | Demand forecast and reorder suggestion |
+| `GET` | `api/ai/shipments/{id}/eta` | Delivery ETA, confidence and delay risk |
+| `GET` | `api/ai/claims/{id}/risk` | Claim risk/fraud assessment |
+| `POST` | `api/ai/claims/extract-document` | Extract claim fields from a text or image document |
+| `POST` | `api/ai/assistant` | Ask a question about the current fleet snapshot |
+
+The document-extraction endpoint accepts base64 content (`fileName`, `contentType`, `contentBase64`, optional `claimId`) and supports plain text, CSV, JSON, PNG, JPEG and WebP up to 5 MB.
 
 ---
 
@@ -522,8 +581,10 @@ SLFMS/
 │   │   ├── Invoices/
 │   │   ├── Payments/
 │   │   ├── Claim/
+│   │   ├── Ai/               # Fleet assistant
 │   │   └── Users/
 │   └── Common/
+│       ├── Ai/               # IAiService, prompts, JSON/narrative helpers
 │       ├── Behaviors/        # LoggingBehavior, ValidationBehavior
 │       └── Interfaces/       # IEmailService, ITokenService, ICacheService, ...
 │
@@ -547,7 +608,8 @@ SLFMS/
 │   │   └── Interceptors/     # DomainEventInterceptor, SoftDeleteInterceptor
 │   ├── Repositories/         # One repository per aggregate root
 │   ├── Services/             # EmailService, TokenBlacklistService,
-│   │                         # InMemoryCacheService, MockPaymentGateway
+│   │                         # InMemoryCacheService, MockPaymentGateway,
+│   │                         # OpenAiService
 │   └── Identity/             # ApplicationUser, IdentityService
 │
 ├── Domain.Tests/
@@ -600,10 +662,18 @@ dotnet user-secrets set "Jwt:SecretKey" "<long-random-value>"
 # Optional: SMTP credentials for confirmation / reset emails
 dotnet user-secrets set "EmailSettings:Email" "you@gmail.com"
 dotnet user-secrets set "EmailSettings:Password" "<app-password>"
+
+# Optional: enable AI enrichment (OpenAI). Disabled by default.
+dotnet user-secrets set "Ai:Enabled" "true"
+dotnet user-secrets set "Ai:ApiKey" "<openai-api-key>"
 ```
 
 Production uses environment variables instead: `Jwt__SecretKey`,
-`EmailSettings__Password`, `ConnectionStrings__DefaultConnection`, and so on.
+`EmailSettings__Password`, `Ai__ApiKey`, `ConnectionStrings__DefaultConnection`, and so on.
+
+> AI is disabled unless `Ai:Enabled` is `true` **and** an API key is present.
+> When disabled, every AI endpoint still returns its deterministic result with
+> `aiUsed: false`; only the narrative is missing.
 
 The non-secret defaults live in `API/appsettings.json`:
 
@@ -621,6 +691,11 @@ The non-secret defaults live in `API/appsettings.json`:
   "EmailSettings": {
     "Host": "smtp.gmail.com",
     "Port": 587
+  },
+  "Ai": {
+    "Enabled": false,
+    "BaseUrl": "https://api.openai.com/v1",
+    "Model": "gpt-4o-mini"
   }
 }
 ```
@@ -653,10 +728,10 @@ Swagger UI: `https://localhost:{port}/swagger`
 dotnet test
 ```
 
-The suite currently contains **661 passing tests**:
+The suite currently contains **729 passing tests**:
 
 - **Domain Unit Tests** — aggregate behavior for all 10 aggregates (lifecycle transitions, invariants, value-object validation, money/currency rules, etc.)
-- **Application Handler Tests** — commands and queries exercised with in-memory repositories, a fake unit of work, a fake payment gateway and a fake audit service; they assert tracked reads, NotFound, invalid input and persistence
+- **Application Handler Tests** — commands and queries exercised with in-memory repositories, a fake unit of work, a fake payment gateway, a fake audit service and a fake AI service; they assert tracked reads, NotFound, invalid input, persistence, and that AI enrichment degrades cleanly when disabled
 - **Architecture Tests** — 5 layer dependency rules enforced with NetArchTest (Domain has no Infrastructure references, handlers and aggregates are sealed, etc.)
 - **Interceptor Regression Tests** — domain events are published only after a successful commit, and a failed save (real DB constraint violation on SQLite in-memory) triggers no side effects
 - **API Contract Tests** — the unified Problem Details contract over a real TestServer, plus composition-root guards (for example, every notification handler is registered exactly once)
@@ -672,9 +747,10 @@ The suite currently contains **661 passing tests**:
 - 29 business rules
 - 34 value objects
 - CQRS with 10 vertical slices
+- Six AI-assisted analytics features plus a fleet assistant, all deterministic-first with optional OpenAI enrichment
 - Full authentication stack (JWT + Refresh Tokens + TOTP 2FA + token blacklisting)
 - Soft delete and best-effort audit logging
-- Domain, application, architecture, interceptor and API contract tests (661 passing)
+- Domain, application, architecture, interceptor and API contract tests (729 passing)
 - Clean Domain layer (EF Core / ASP.NET / AutoMapper removed from Domain; enforced by architecture tests)
 - All projects unified on a single target framework (net10.0), packages upgraded to remove known vulnerabilities
 - Collection of known real bugs fixed (unassigned controller fields, shadowed repository context, null-dereference guards)
