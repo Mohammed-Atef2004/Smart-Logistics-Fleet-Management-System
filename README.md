@@ -557,10 +557,15 @@ Logged-out tokens are tracked in an in-memory blacklist service until their natu
 | Email | MailKit |
 | Testing | xUnit + FluentAssertions |
 | Architecture Testing | NetArchTest |
+| Containerization | Docker + Docker Compose |
+| CI | GitHub Actions |
 
 ---
 
 ## Project Structure
+
+The tree below shows the logical layers; on disk they live under `Backend/src/`
+and `Backend/tests/`, while the Angular app is in `Front-End/`.
 
 ```
 SLFMS/
@@ -654,7 +659,7 @@ environment variables, and — in development — .NET user secrets (the API
 project already declares a `UserSecretsId`).
 
 ```bash
-cd API
+cd Backend/src/API
 
 # Required: JWT signing key (HS256 requires at least 32 characters)
 dotnet user-secrets set "Jwt:SecretKey" "<long-random-value>"
@@ -708,17 +713,58 @@ The non-secret defaults live in `API/appsettings.json`:
 
 ```bash
 dotnet ef database update \
-  --project Infrastructure \
-  --startup-project API
+  --project Backend/src/Infrastructure \
+  --startup-project Backend/src/API
 ```
 
 ### Run
 
 ```bash
-dotnet run --project API
+dotnet run --project Backend/src/API
 ```
 
 Swagger UI: `https://localhost:{port}/swagger`
+
+### Docker
+
+The repository ships production images for both services plus a Compose stack
+that runs SQL Server, the API and the Angular frontend together.
+
+```bash
+cp .env.example .env          # then edit the two secrets
+docker compose up --build
+```
+
+| Service | URL |
+|---------|-----|
+| Frontend | http://localhost:4200 |
+| API | http://localhost:5022 |
+| SQL Server | `localhost:1433` |
+
+The API image is multi-stage (`sdk` → `aspnet`) and runs as the non-root `app`
+user. The frontend image builds the Angular bundle with Node 24 and serves it
+through nginx, which also proxies `/api` to the API container so the browser
+stays on one origin.
+
+On startup the API applies EF Core migrations when `Database:AutoMigrate` is
+`true`. Compose enables it so a fresh SQL Server volume is initialised
+automatically; it stays `false` by default for normal `dotnet run` usage.
+
+> Set `MSSQL_SA_PASSWORD` to a strong password (no semicolons) and
+> `JWT_SECRET_KEY` to at least 32 characters. Both are read from `.env`, which
+> is git-ignored.
+
+---
+
+## Continuous Integration
+
+`.github/workflows/ci.yml` runs on every push and pull request:
+
+- **Backend** — restore, Release build, the full xUnit suite, and
+  `dotnet ef migrations has-pending-model-changes`.
+- **Frontend** — `npm ci`, production build, and the Vitest suite.
+- **Docker** — builds both images with Buildx and GitHub Actions layer caching
+  after the tests pass.
 
 ---
 

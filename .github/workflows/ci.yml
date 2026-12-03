@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "true"
+
+jobs:
+  backend:
+    name: Backend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: "**/*.csproj"
+
+      - name: Restore
+        run: dotnet restore SLFM.sln
+
+      - name: Build
+        run: dotnet build SLFM.sln --configuration Release --no-restore
+
+      - name: Test
+        run: >
+          dotnet test SLFM.sln
+          --configuration Release
+          --no-build
+          --logger "trx;LogFileName=test-results.trx"
+          --results-directory TestResults
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-results
+          path: TestResults
+          if-no-files-found: ignore
+
+      - name: Verify the EF model has no pending changes
+        run: |
+          dotnet tool install --global dotnet-ef --version 10.0.15
+          dotnet ef migrations has-pending-model-changes \
+            --project Backend/src/Infrastructure \
+            --startup-project Backend/src/API \
+            --configuration Release \
+            --no-build
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Front-End
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: Front-End/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm test -- --watch=false
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Backend/Dockerfile
+          push: false
+          tags: slfms-api:ci
+          cache-from: type=gha,scope=slfms-api
+          cache-to: type=gha,mode=max,scope=slfms-api
+
+      - name: Build frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: Front-End
+          file: Front-End/Dockerfile
+          push: false
+          tags: slfms-frontend:ci
+          cache-from: type=gha,scope=slfms-frontend
+          cache-to: type=gha,mode=max,scope=slfms-frontend

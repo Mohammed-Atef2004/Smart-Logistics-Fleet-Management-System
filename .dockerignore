@@ -1,0 +1,24 @@
+# Keep the backend build context small and free of local secrets.
+.git
+.github
+.vs
+.vscode
+
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/.angular
+**/TestResults
+
+**/*.user
+**/*.rsuser
+
+# Not needed to build the API image.
+Front-End
+Backend/tests
+ROADMAP.md
+
+# Never bake local configuration or secrets into an image.
+.env
+appsettings.*.local.json

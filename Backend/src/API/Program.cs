@@ -180,6 +180,17 @@ namespace API
 
             var app = builder.Build();
 
+            // Optional, opt-in schema bootstrap for containerised runs. It is
+            // disabled by default and enabled by docker-compose
+            // (Database__AutoMigrate=true) so the API can start against a fresh
+            // SQL Server container without a separate migration step.
+            if (builder.Configuration.GetValue<bool>("Database:AutoMigrate"))
+            {
+                using var scope = app.Services.CreateScope();
+                var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                dbContext.Database.Migrate();
+            }
+
             // ==========================
             // 7. Middleware Pipeline
             // ==========================
