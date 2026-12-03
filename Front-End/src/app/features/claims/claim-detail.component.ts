@@ -1,9 +1,11 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ClaimDto } from '../../core/models/api.models';
+import { ClaimRiskAssessmentDto } from '../../core/models/ai.models';
 import { ClaimsService } from '../../core/services/api/claims.service';
+import { AiService } from '../../core/services/api/ai.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
@@ -12,7 +14,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 @Component({
   selector: 'app-claim-detail',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
+  imports: [CommonModule, FormsModule, RouterLink, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
   template: `
     <div class="page-header">
       <div>
@@ -68,6 +70,52 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           <div class="stat-top"><span>Payout Status</span></div>
           <div class="stat-value"><app-status-badge [status]="c.status" /></div>
           <div class="stat-sub">Processed: {{ c.processedAt ? (c.processedAt | date: 'short') : '—' }}</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header">
+          <h2>AI Risk Assessment</h2>
+          <button type="button" class="btn btn-sm btn-secondary" (click)="loadRisk()" [disabled]="riskLoading()">
+            <app-icon name="refresh" [size]="14" />
+            {{ riskLoading() ? 'Assessing...' : 'Assess Risk' }}
+          </button>
+        </div>
+        <div class="card-body">
+          @if (risk(); as r) {
+            <div class="stats-grid" style="margin-bottom:16px">
+              <div class="stat-card">
+                <div class="stat-top"><span>Risk Score</span></div>
+                <div class="stat-value">{{ r.riskScore }}<span style="font-size:15px;color:var(--text-muted)">/100</span></div>
+                <div class="stat-sub">
+                  <span [ngClass]="'badge badge-' + riskVariant(r.riskLevel)">{{ r.riskLevel }}</span>
+                </div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-top"><span>Claims (12 months)</span></div>
+                <div class="stat-value">{{ r.customerClaimCountLastYear }}</div>
+                <div class="stat-sub">Customer average: {{ r.customerAverageAmount | currency: r.currency }}</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-top"><span>Same Shipment</span></div>
+                <div class="stat-value">{{ r.claimsForSameShipment }}</div>
+                <div class="stat-sub">Document: {{ r.hasSupportingDocument ? 'Attached' : 'Missing' }}</div>
+              </div>
+            </div>
+            <p style="margin:0 0 8px"><strong>Recommendation:</strong> {{ r.recommendation }}</p>
+            @if (r.summary) {
+              <p style="margin:0 0 10px;color:var(--text-muted)">{{ r.summary }}</p>
+            }
+            <ul style="margin:0;padding-left:18px">
+              @for (reason of r.reasons; track reason) {
+                <li style="font-size:13px;color:var(--text-secondary)">{{ reason }}</li>
+              }
+            </ul>
+          } @else {
+            <p style="margin:0;color:var(--text-muted)">
+              Score this claim for fraud/risk signals and an explainable recommendation.
+            </p>
+          }
         </div>
       </div>
 
@@ -202,12 +250,15 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 export class ClaimDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ClaimsService);
+  private readonly aiApi = inject(AiService);
   private readonly toast = inject(ToastService);
 
   readonly claim = signal<ClaimDto | null>(null);
   readonly errorMsg = signal('');
   readonly showApprove = signal(false);
   readonly showReject = signal(false);
+  readonly risk = signal<ClaimRiskAssessmentDto | null>(null);
+  readonly riskLoading = signal(false);
 
   claimId = '';
   approveForm = { approvedAmount: 0, currency: 'USD' };
@@ -226,6 +277,33 @@ export class ClaimDetailComponent implements OnInit {
       next: (c) => this.claim.set(c),
       error: (err) => this.errorMsg.set(parseApiError(err))
     });
+  }
+
+  loadRisk(): void {
+    this.riskLoading.set(true);
+    this.aiApi.getClaimRisk(this.claimId).subscribe({
+      next: (assessment) => {
+        this.risk.set(assessment);
+        this.riskLoading.set(false);
+      },
+      error: (err) => {
+        this.riskLoading.set(false);
+        this.toast.error('Risk assessment failed', parseApiError(err));
+      }
+    });
+  }
+
+  riskVariant(level: string): string {
+    switch (level) {
+      case 'Critical':
+        return 'danger';
+      case 'High':
+        return 'warning';
+      case 'Medium':
+        return 'info';
+      default:
+        return 'success';
+    }
   }
 
   startReview(): void {

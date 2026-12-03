@@ -1,4 +1,4 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
+import { CommonModule, CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -9,6 +9,8 @@ import {
   WeightUnit
 } from '../../core/models/api.models';
 import { ShipmentsService } from '../../core/services/api/shipments.service';
+import { AiService } from '../../core/services/api/ai.service';
+import { ShipmentEtaPredictionDto } from '../../core/models/ai.models';
 import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
@@ -28,7 +30,7 @@ type ModalType =
 @Component({
   selector: 'app-shipment-detail',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
+  imports: [CommonModule, FormsModule, RouterLink, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
   template: `
     <div class="page-header">
       <div>
@@ -94,6 +96,52 @@ type ModalType =
               No ETA set
             }
           </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="card-header">
+          <h2>AI Delivery Prediction</h2>
+          <button type="button" class="btn btn-sm btn-secondary" (click)="loadEta()" [disabled]="etaLoading()">
+            <app-icon name="refresh" [size]="14" />
+            {{ etaLoading() ? 'Predicting...' : 'Predict ETA' }}
+          </button>
+        </div>
+        <div class="card-body">
+          @if (etaPrediction(); as p) {
+            <div class="detail-grid">
+              <div class="kv-item">
+                <span class="kv-label">Predicted Delivery</span>
+                <span class="kv-value">{{ p.predictedDeliveryDate ? (p.predictedDeliveryDate | date: 'mediumDate') : '—' }}</span>
+              </div>
+              <div class="kv-item">
+                <span class="kv-label">Confidence</span>
+                <span class="kv-value">{{ p.confidenceScore }}%</span>
+              </div>
+              <div class="kv-item">
+                <span class="kv-label">Delay Risk</span>
+                <span class="kv-value"><span [ngClass]="'badge badge-' + riskVariant(p.delayRisk)">{{ p.delayRisk }}</span></span>
+              </div>
+              <div class="kv-item">
+                <span class="kv-label">Carrier ETA</span>
+                <span class="kv-value">{{ p.estimatedDeliveryDate ? (p.estimatedDeliveryDate | date: 'mediumDate') : 'Not set' }}</span>
+              </div>
+              <div class="kv-item" style="grid-column:1/-1">
+                <span class="kv-label">Recommendation</span>
+                <span class="kv-value">{{ p.recommendation }}</span>
+              </div>
+              @if (p.summary) {
+                <div class="kv-item" style="grid-column:1/-1">
+                  <span class="kv-label">AI Summary</span>
+                  <span class="kv-value">{{ p.summary }}</span>
+                </div>
+              }
+            </div>
+          } @else {
+            <p style="margin:0;color:var(--text-muted)">
+              Predict the delivery date and delay risk from the carrier ETA, route points and current status.
+            </p>
+          }
         </div>
       </div>
 
@@ -412,6 +460,7 @@ type ModalType =
 export class ShipmentDetailComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ShipmentsService);
+  private readonly aiApi = inject(AiService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
 
@@ -420,6 +469,8 @@ export class ShipmentDetailComponent implements OnInit {
   readonly errorMsg = signal('');
   readonly shipment = signal<ShipmentDetailsDto | null>(null);
   readonly activeModal = signal<ModalType>(null);
+  readonly etaPrediction = signal<ShipmentEtaPredictionDto | null>(null);
+  readonly etaLoading = signal(false);
 
   shipmentId = '';
 
@@ -477,6 +528,33 @@ export class ShipmentDetailComponent implements OnInit {
       this.cancelForm.cancelledBy = this.auth.session()?.username || 'operator';
     }
     this.activeModal.set(modal);
+  }
+
+  loadEta(): void {
+    this.etaLoading.set(true);
+    this.aiApi.getShipmentEta(this.shipmentId).subscribe({
+      next: (prediction) => {
+        this.etaPrediction.set(prediction);
+        this.etaLoading.set(false);
+      },
+      error: (err) => {
+        this.etaLoading.set(false);
+        this.toast.error('ETA prediction failed', parseApiError(err));
+      }
+    });
+  }
+
+  riskVariant(level: string): string {
+    switch (level) {
+      case 'Critical':
+        return 'danger';
+      case 'High':
+        return 'warning';
+      case 'Medium':
+        return 'info';
+      default:
+        return 'success';
+    }
   }
 
   dispatch(): void {
