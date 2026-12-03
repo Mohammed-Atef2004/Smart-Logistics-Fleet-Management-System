@@ -57,6 +57,8 @@ public class ErrorStatusMapperTests
     [InlineData("Ai.Timeout", 504)]
     [InlineData("Ai.RateLimited", 429)]
     [InlineData("Ai.UnsupportedDocument", 415)]
+    [InlineData("Ai.DocumentTooLarge", 413)]
+    [InlineData("Ai.InvalidQuestion", 400)]
     // Internal
     [InlineData("User.InvalidIdentityReference", 500)]
     [InlineData("User.Security.TokenGenerationFailed", 500)]

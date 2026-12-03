@@ -37,4 +37,12 @@ public static class AiErrors
     public static readonly Error UnsupportedDocument =
         new("Ai.UnsupportedDocument",
             "Only plain-text and image documents can be analysed.");
+
+    public static readonly Error DocumentTooLarge =
+        new("Ai.DocumentTooLarge",
+            "The document is too large to analyse. The limit is 5 MB.");
+
+    public static readonly Error InvalidQuestion =
+        new("Ai.InvalidQuestion",
+            "A non-empty question is required.");
 }

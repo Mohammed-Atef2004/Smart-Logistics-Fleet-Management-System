@@ -95,6 +95,8 @@ public static class ErrorStatusMapper
             ["Ai.Timeout"] = StatusCodes.Status504GatewayTimeout,
             ["Ai.RateLimited"] = StatusCodes.Status429TooManyRequests,
             ["Ai.UnsupportedDocument"] = StatusCodes.Status415UnsupportedMediaType,
+            ["Ai.DocumentTooLarge"] = StatusCodes.Status413PayloadTooLarge,
+            ["Ai.InvalidQuestion"] = StatusCodes.Status400BadRequest,
 
             // ── Internal invariant violations ─────────────────────────────
             ["User.InvalidIdentityReference"] = StatusCodes.Status500InternalServerError,
