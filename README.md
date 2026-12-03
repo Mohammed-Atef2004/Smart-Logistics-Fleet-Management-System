@@ -758,7 +758,7 @@ automatically; it stays `false` by default for normal `dotnet run` usage.
 
 ## Continuous Integration
 
-`.github/workflows/ci.yml` runs on every pull request and on pushes to `main`:
+`.github/workflows/ci.yml` runs on every push and pull request:
 
 - **Backend** — restore, Release build, the full xUnit suite, and
   `dotnet ef migrations has-pending-model-changes`.
