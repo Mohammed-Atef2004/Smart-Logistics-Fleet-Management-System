@@ -51,7 +51,7 @@ public class ChangePasswordCommandHandlerTests
 
         var result = await _handler.Handle(Command(current: "Wrong1!Password"), CancellationToken.None);
 
-        result.Error.Should().Be(UserErrors.InvalidCredentials);
+        result.Error.Should().Be(UserErrors.InvalidCurrentPassword);
         _user.FailedLoginAttempts.Should().Be(1);
         _tokens.RevokedUsers.Should().BeEmpty();
     }

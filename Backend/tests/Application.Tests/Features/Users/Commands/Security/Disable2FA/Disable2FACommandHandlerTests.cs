@@ -67,7 +67,7 @@ public class Disable2FACommandHandlerTests
 
         var result = await _handler.Handle(Command(password: "WrongPassword1!"), CancellationToken.None);
 
-        result.Error.Should().Be(UserErrors.InvalidCredentials);
+        result.Error.Should().Be(UserErrors.InvalidCurrentPassword);
         _user.IsTwoFactorEnabled.Should().BeTrue();
         _user.FailedLoginAttempts.Should().Be(1);
     }

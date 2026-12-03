@@ -38,10 +38,14 @@ namespace WebApi.Controllers
         [ProducesResponseType(typeof(GetWarehouseByIdResponse), StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> GetById(
-            WarehouseId id,
+            [FromRoute] Guid id,
             CancellationToken cancellationToken = default)
         {
-            var result = await _sender.Send(new GetWarehouseByIdQuery(id), cancellationToken);
+            // Bind the route value explicitly and wrap it in the value object.
+            // Binding WarehouseId directly made MVC treat it as a request body,
+            // which produced 415 for a plain GET.
+            var result = await _sender.Send(
+                new GetWarehouseByIdQuery(WarehouseId.From(id)), cancellationToken);
 
             return result.IsFailure
                 ? HandleFailure(result)

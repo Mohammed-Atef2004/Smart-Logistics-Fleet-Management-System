@@ -1,7 +1,6 @@
 ﻿using Domain.Claims;
 using Domain.Claims.Errors;
 using Domain.Claims.ValueObjects;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Claims.Commands.RejectClaim;
 
@@ -28,20 +27,19 @@ public sealed class RejectClaimCommandHandler
         RejectClaimCommand request,
         CancellationToken cancellationToken)
     {
-        var claim = await _claimRepository.EntityQuery
-            .FirstOrDefaultAsync(
-                x => x.Id == new ClaimId(request.ClaimId),
-                cancellationToken);
+        var claim = await _claimRepository.GetByIdAsync(
+            new ClaimId(request.ClaimId),
+            cancellationToken);
 
         if (claim is null)
             return Result.Failure(ClaimErrors.NotFound);
 
         var result = claim.Reject(request.Reason);
-
         if (result.IsFailure)
             return result;
 
-        await _unitOfWork.CompleteAsync();
+        _claimRepository.Update(claim);
+        await _unitOfWork.CompleteAsync(cancellationToken);
 
         return Result.Success();
     }

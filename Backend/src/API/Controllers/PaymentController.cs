@@ -1,21 +1,18 @@
-﻿using API.Errors;
+﻿using Application.Features.Payments;
 using Application.Features.Payments.Queries;
 using Application.Payments.Commands.ProcessPayment;
 using Application.Payments.Commands.RefundPayment;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace SLFMS.API.Controllers;
+namespace WebApi.Controllers;
 
 [ApiController]
 [Route("api/payments")]
-public class PaymentsController : ControllerBase
+public sealed class PaymentsController : ApiController
 {
-    private readonly ISender _sender;
-
-    public PaymentsController(ISender sender)
+    public PaymentsController(ISender sender) : base(sender)
     {
-        _sender = sender;
     }
 
     // =========================================================
@@ -23,50 +20,43 @@ public class PaymentsController : ControllerBase
     // =========================================================
     [HttpPost("process")]
     public async Task<IActionResult> ProcessPayment(
-        ProcessPaymentCommand command,
+        [FromBody] ProcessPaymentCommand command,
         CancellationToken ct)
     {
         var result = await _sender.Send(command, ct);
 
-        return result.IsSuccess
-            ? Created($"/api/payments/{result.Value}", new { id = result.Value })
-            : this.ToProblemResult(result);
+        if (result.IsFailure)
+            return HandleFailure(result);
+
+        return Created($"/api/payments/{result.Value}", new { id = result.Value });
     }
 
     // =========================================================
     // REFUND PAYMENT
     // =========================================================
     [HttpPut("{id:guid}/refund")]
-    public async Task<IActionResult> RefundPayment(
-        Guid id,
-        CancellationToken ct)
+    public async Task<IActionResult> RefundPayment(Guid id, CancellationToken ct)
     {
         var result = await _sender.Send(new RefundPaymentCommand(id), ct);
-
-        return result.IsSuccess
-            ? NoContent()
-            : this.ToProblemResult(result);
+        return result.IsSuccess ? NoContent() : HandleFailure(result);
     }
 
     // =========================================================
     // GET PAYMENT DETAILS
     // =========================================================
     [HttpGet("{id:guid}")]
-    public async Task<IActionResult> GetPaymentDetails(
-        Guid id,
-        CancellationToken ct)
+    [ProducesResponseType(typeof(PaymentDetailsDto), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPaymentDetails(Guid id, CancellationToken ct)
     {
         var result = await _sender.Send(new GetPaymentDetailsQuery(id), ct);
-
-        return result.IsSuccess
-            ? Ok(result.Value)
-            : this.ToProblemResult(result);
+        return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 
     // =========================================================
     // PAYMENT HISTORY
     // =========================================================
     [HttpGet("history")]
+    [ProducesResponseType(typeof(IReadOnlyList<PaymentListItemDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPaymentHistory(
         [FromQuery] Guid? invoiceId,
         [FromQuery] string? status,
@@ -75,6 +65,6 @@ public class PaymentsController : ControllerBase
         var result = await _sender.Send(
             new GetPaymentHistoryQuery(invoiceId, status), ct);
 
-        return Ok(result);
+        return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 }

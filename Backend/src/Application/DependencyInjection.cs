@@ -1,6 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Application;
+using Application.Common.Ai;
 using Application.Common.Behaviors;
 using Application.Common.Settings;
 using Application.Features.Driver.DomainServices;
@@ -31,6 +32,7 @@ public static class DependencyInjection
 
         // Settings owned by the Application layer (bound once, injected via IOptions)
         services.Configure<ApiSettings>(configuration.GetSection(ApiSettings.SectionName));
+        services.Configure<AiSettings>(configuration.GetSection(AiSettings.SectionName));
 
         return services;
     }

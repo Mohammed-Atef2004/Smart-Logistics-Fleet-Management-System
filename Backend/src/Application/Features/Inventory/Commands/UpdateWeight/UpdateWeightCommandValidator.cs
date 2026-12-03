@@ -1,9 +1,7 @@
-﻿using Domain.Shipments.Enums;
+﻿using Application.Common.Parsing;
 
 namespace Application.Inventory.UpdateWeight
 {
-    // ──────────────────────────── Validator ──────────────────────────
-
     public sealed class UpdateWeightCommandValidator : AbstractValidator<UpdateWeightCommand>
     {
         public UpdateWeightCommandValidator()
@@ -16,7 +14,7 @@ namespace Application.Inventory.UpdateWeight
 
             RuleFor(x => x.WeightUnit)
                 .NotEmpty()
-                .Must(u => Enum.TryParse<WeightUnit>(u, ignoreCase: true, out _))
+                .Must(u => WeightUnitParser.TryParse(u, out _))
                 .WithMessage("Invalid weight unit. Valid values: Kg, Gram, Pound.");
         }
     }

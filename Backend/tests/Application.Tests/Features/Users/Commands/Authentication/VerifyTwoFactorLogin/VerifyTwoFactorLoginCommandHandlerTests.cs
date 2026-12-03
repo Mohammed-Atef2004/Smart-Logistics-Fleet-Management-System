@@ -69,7 +69,7 @@ public class VerifyTwoFactorLoginCommandHandlerTests
 
         var result = await _handler.Handle(new VerifyTwoFactorLoginCommand(user.Id, "000000"), CancellationToken.None);
 
-        result.Error.Should().Be(UserErrors.InvalidTotpCode);
+        result.Error.Should().Be(UserErrors.InvalidLoginCode);
         user.FailedLoginAttempts.Should().Be(1);
     }
 

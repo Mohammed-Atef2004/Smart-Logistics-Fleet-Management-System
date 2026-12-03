@@ -8,8 +8,19 @@ namespace Domain.Claims;
 /// </summary>
 public interface IClaimRepository
 {
-    /// <summary>Deferred query root for read-side composition.</summary>
+    /// <summary>Deferred query root for read-side composition (no tracking).</summary>
     IQueryable<InsuranceClaim> EntityQuery { get; }
 
+    /// <summary>
+    /// Tracked lookup for write flows. <see cref="EntityQuery"/> is
+    /// AsNoTracking, so handlers that mutate the aggregate must use this.
+    /// Items are auto-included by the EF configuration.
+    /// </summary>
+    Task<InsuranceClaim?> GetByIdAsync(
+        ClaimId id,
+        CancellationToken cancellationToken = default);
+
     Task AddAsync(InsuranceClaim entity);
+
+    void Update(InsuranceClaim entity);
 }

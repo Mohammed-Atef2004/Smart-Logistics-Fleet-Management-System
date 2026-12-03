@@ -1,6 +1,7 @@
 ﻿using Domain.Claims;
 using Domain.Drivers;
 using Domain.Inventory;
+using Domain.Invoices;
 using Domain.Payments;
 using Domain.SharedKernel;
 using Domain.Shifts;
@@ -8,8 +9,11 @@ using Domain.Shipments;
 using Domain.Users;
 using Domain.Vehicles;
 using Domain.Warehouse;
+using Infrastructure.Identity;
 using Infrastructure.Persistence.Entities;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -19,18 +23,27 @@ using System.Threading.Tasks;
 
 namespace Infrastructure.Persistence.Data
 {
-    public class AppDbContext : DbContext
+    // Identity stores ApplicationUser/AspNetRoles in this same context. The
+    // ASP.NET Identity stores registered in Program.cs resolve their sets from
+    // this model; without IdentityDbContext, every UserManager call throws
+    // "Cannot create a DbSet for 'ApplicationUser' because this type is not
+    // included in the model for the context."
+    public class AppDbContext : IdentityDbContext<ApplicationUser>
     {
         public DbSet<Vehicle> Vehicles { get; set; }
+        public DbSet<VehicleFuelReading> VehicleFuelReadings { get; set; }
         public DbSet<Driver> Drivers { get; set; }
         public DbSet<Shift> Shifts { get; set; }
         public DbSet<Shipment> Shipments { get; set; }
         public DbSet<InventoryItem> InventoryItems { get; set; }
+        public DbSet<InventoryMovement> InventoryMovements { get; set; }
         public DbSet<Warehouse> Warehouse { get; set; }
         public DbSet<InsuranceClaim> InsuranceClaims { get; set; }
         public DbSet<AuditLog> AuditLogs { get; set; }
         public DbSet<Payment> Payments { get; set; }
-        public DbSet<User> Users { get; set; }
+        // Named DomainUsers to avoid colliding with IdentityDbContext.Users
+        // (DbSet<ApplicationUser>).
+        public DbSet<User> DomainUsers { get; set; }
         public DbSet<Invoice> Invoices { get; set; }
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {

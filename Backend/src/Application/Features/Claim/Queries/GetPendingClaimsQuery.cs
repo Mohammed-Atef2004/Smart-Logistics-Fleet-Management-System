@@ -6,20 +6,19 @@ using Microsoft.EntityFrameworkCore;
 namespace Application.Features.Claims.Queries.GetPendingClaims;
 
 public record GetPendingClaimsQuery
-    : IRequest<List<ClaimSummaryDto>>;
+    : IRequest<Result<IReadOnlyList<ClaimSummaryDto>>>;
 
 public sealed class GetPendingClaimsQueryHandler
-    : IRequestHandler<GetPendingClaimsQuery, List<ClaimSummaryDto>>
+    : IRequestHandler<GetPendingClaimsQuery, Result<IReadOnlyList<ClaimSummaryDto>>>
 {
     private readonly IClaimRepository _claimRepository;
 
-    public GetPendingClaimsQueryHandler(
-        IClaimRepository claimRepository)
+    public GetPendingClaimsQueryHandler(IClaimRepository claimRepository)
     {
         _claimRepository = claimRepository;
     }
 
-    public async Task<List<ClaimSummaryDto>> Handle(
+    public async Task<Result<IReadOnlyList<ClaimSummaryDto>>> Handle(
         GetPendingClaimsQuery request,
         CancellationToken cancellationToken)
     {
@@ -30,7 +29,7 @@ public sealed class GetPendingClaimsQueryHandler
             .OrderBy(c => c.SubmittedAt)
             .ToListAsync(cancellationToken);
 
-        return claims
+        var response = claims
             .Select(c => new ClaimSummaryDto(
                 c.Id.Value,
                 c.ClaimNumber.Value,
@@ -41,5 +40,7 @@ public sealed class GetPendingClaimsQueryHandler
                 c.ClaimAmount.Currency,
                 c.SubmittedAt))
             .ToList();
+
+        return Result<IReadOnlyList<ClaimSummaryDto>>.Success(response);
     }
 }

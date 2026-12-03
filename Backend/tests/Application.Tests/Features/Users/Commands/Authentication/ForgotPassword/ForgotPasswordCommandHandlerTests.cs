@@ -144,14 +144,15 @@ public class ForgotPasswordCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_EmailDeliveryFailure_ShouldFail_AndAuditFailure()
+    public async Task Handle_EmailDeliveryFailure_ShouldStillSucceed_AndAuditFailure()
     {
         await _repo.AddAsync(CreateUser());
         _email.FailAll = true;
 
         var result = await Handle();
 
-        result.IsFailure.Should().BeTrue();
+        // Anti-enumeration: SMTP being down must not change the response.
+        result.IsSuccess.Should().BeTrue();
         _audit.Entries.Should().ContainSingle(e =>
             e.Action == AuditActions.UserForgotPassword && !e.Succeeded);
     }

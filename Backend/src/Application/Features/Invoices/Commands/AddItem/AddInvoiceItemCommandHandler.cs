@@ -7,22 +7,30 @@ namespace Application.Features.Invoices.Commands.AddItem
         private readonly IUnitOfWork _unitOfWork;
         private readonly IInvoiceRepository _invoiceRepository;
 
-        public AddInvoiceItemCommandHandler(IUnitOfWork unitOfWork, IInvoiceRepository invoiceRepository)
+        public AddInvoiceItemCommandHandler(
+            IUnitOfWork unitOfWork,
+            IInvoiceRepository invoiceRepository)
         {
             _unitOfWork = unitOfWork;
             _invoiceRepository = invoiceRepository;
         }
 
-        public async Task<Result> Handle(AddInvoiceItemCommand request, CancellationToken cancellationToken)
+        public async Task<Result> Handle(
+            AddInvoiceItemCommand request,
+            CancellationToken cancellationToken)
         {
-            var invoiceResult = _invoiceRepository.EntityQuery.SingleOrDefault(x => x.Id == request.invoiceId);
-            if (invoiceResult == null)
-            {
-                return Result.Failure(new Error("Invoice.NotFound", "Invoice not found"));
-            }
-            invoiceResult.AddItem(request.description, request.price, request.quantity);
-            _invoiceRepository.Update(invoiceResult);
-            await _invoiceRepository.CountAsync();
+            // Write flow: EntityQuery is AsNoTracking, so mutate the tracked read.
+            var invoice = await _invoiceRepository.GetByIdAsync(request.InvoiceId, cancellationToken);
+            if (invoice is null)
+                return Result.Failure(InvoiceErrors.NotFound);
+
+            var result = invoice.AddItem(request.Description, request.Price, request.Quantity);
+            if (result.IsFailure)
+                return result;
+
+            _invoiceRepository.Update(invoice);
+            await _unitOfWork.CompleteAsync(cancellationToken);
+
             return Result.Success();
         }
     }

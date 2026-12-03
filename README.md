@@ -30,8 +30,8 @@ The primary goal is to demonstrate practical, production-quality implementation 
 
 The system is organized around 10 Aggregate Roots, each owning its own consistency boundary.
 
-| Aggregate Root | Responsibility | Key Value Objects |
-|----------------|---------------|-------------------|
+| Aggregate Root | Responsibility | Key Value Objects / Entities |
+|----------------|---------------|------------------------------|
 | `Vehicle` | Fleet lifecycle, maintenance, fuel tracking | `VehiclePlateNumber`, `VehicleSpecification`, `FuelConsumption` |
 | `Driver` | Driver lifecycle, license, rating, shift assignment | `DriverLicense`, `DriverRating`, `PhoneNumber` |
 | `Shift` | Shift creation, start/complete/cancel lifecycle | `ShiftId` |
@@ -39,9 +39,9 @@ The system is organized around 10 Aggregate Roots, each owning its own consisten
 | `Warehouse` | Storage locations, item assignment, capacity | `Address`, `Capacity`, `StorageLocationId` |
 | `InventoryItem` | Stock tracking, reorder thresholds, product info | `StockLevel`, `ProductInfo`, `Weight` |
 | `User` | Identity, login/logout, account management | *(via ASP.NET Core Identity + custom domain)* |
-| `Invoice` | Invoice creation, payment, cancellation | `InvoiceItem` |
-| `Payment` | Payment processing, refunds, failure tracking | `TransactionInfo`, `PaymentMethod` |
-| `InsuranceClaim` | Claim submission, review, approval/rejection | `ClaimAmount`, `ClaimDocument`, `ClaimNumber` |
+| `Invoice` | Draft → Issued → Paid / Cancelled lifecycle, line items, totals | `InvoiceItem` |
+| `Payment` | Processing, refunds, gateway failure tracking | `TransactionInfo`, `PaymentMethod` |
+| `InsuranceClaim` | Submission, review, approval/rejection, payment | `ClaimAmount`, `ClaimDocument`, `ClaimNumber`, `ClaimItem` |
 
 ---
 
@@ -169,13 +169,13 @@ public Result Suspend(DriverSuspensionReason reason)
 }
 ```
 
-The system contains **26 business rules** across all aggregates.
+The system contains **29 business rules** across all aggregates. Aggregates propagate the rule result instead of discarding it, so a rejected transition never mutates state.
 
 ---
 
 ### Domain Events
 
-Aggregates raise Domain Events on every meaningful state change. There are **76 Domain Events** across the system.
+Aggregates raise Domain Events on every meaningful state change. There are **77 Domain Events** across the system.
 
 ```csharp
 // Examples
@@ -230,7 +230,7 @@ public sealed class DomainEventInterceptor : SaveChangesInterceptor
 }
 ```
 
-Known limitation (tracked in ROADMAP.md): if the application crashes between the commit and the dispatch, the events are lost. The **Outbox pattern** is the planned follow-up for guaranteed delivery.
+Known limitation: if the application crashes between the commit and the dispatch, the events are lost. The **Outbox pattern** is the planned follow-up for guaranteed delivery.
 
 ---
 
@@ -250,6 +250,54 @@ var driver = result.Value;
 // Result for void operations
 Result suspendResult = driver.Suspend(reason);
 ```
+
+Handlers treat a `Result` as data, never as a suggestion:
+
+- every domain check is propagated — `CheckRule(...)` results are returned instead of ignored
+- writes return the aggregate result, so an invalid transition can never persist partial state
+- external input (money, currency, documents, payment methods) goes through `TryCreate` / `Create` factories that return `Result`, turning bad requests into 400s rather than 500s
+- the same `Error` codes drive the HTTP status through `ErrorStatusMapper` (404 not found, 409 state conflict, 502 upstream payment failure, …)
+
+---
+
+### Read/Write Separation
+
+Repositories expose two explicit paths:
+
+- `EntityQuery` / `Query` is `AsNoTracking()` and is used by read-side projections
+- `GetByIdAsync` is a tracked lookup used by command handlers that mutate and save the aggregate
+
+Handlers persist through `IUnitOfWork.CompleteAsync(cancellationToken)`; there are no blocking `.Result` calls. Reads therefore never attach entities, and writes can never be lost because they were loaded through a no-tracking query.
+
+---
+
+### AI Integration
+
+Six analytical capabilities are AI-assisted: maintenance forecasting, fuel
+anomaly detection, claim risk scoring, claim document extraction, inventory
+demand forecasting, and shipment ETA prediction. A fleet assistant answers
+natural-language questions over a read-only snapshot.
+
+The deterministic result is always the source of truth:
+
+- Each feature computes a deterministic baseline with a pure calculator
+  (`MaintenanceRiskCalculator`, `FuelAnomalyDetector`, `ClaimRiskCalculator`,
+  `DemandForecastCalculator`, `EtaEstimator`), so it is unit-testable and works
+  without any provider.
+- An optional model call enriches the baseline with a short narrative. Any
+  provider, timeout or parsing failure degrades to the deterministic result
+  (`aiUsed = false`) instead of failing the request.
+- The model is reached through `IAiService`; `OpenAiService` is the registered
+  implementation and calls the OpenAI chat-completions API over a typed
+  `HttpClient`.
+- Model output is treated as untrusted: prompts fence the data, JSON is parsed
+  strictly, scores and quantities are clamped, and invalid output falls back.
+- AI is disabled by default (`Ai:Enabled = false`), so the suite and local runs
+  never depend on a live provider.
+
+Two append-only history tables support the analytical features, because the
+aggregates only store current snapshots: `VehicleFuelReadings` (per-reading
+consumption and odometer delta) and `InventoryMovements` (every stock change).
 
 ---
 
@@ -317,6 +365,8 @@ public class Vehicle : AggregateRoot<VehicleId>, IAudiatable, ISoftDeletable
 ```
 
 The `SoftDeleteInterceptor` handles deletion automatically — business logic never touches deletion flags directly.
+
+Authentication and profile actions are recorded through `IAuditService` into the `AuditLogs` table. Audit writes are **best-effort**: the audited operation has already succeeded or failed by the time the row is written, so `AuditLog.Create` trims and caps every free-text field to the column limits, and a transient database error is logged as a warning instead of turning a successful login/registration into a 500.
 
 ---
 
@@ -410,15 +460,36 @@ Handler
 - Out-of-stock and reorder-needed events
 
 ### Insurance Claims
-- Claim submission against a shipment (with optional supporting document)
-- Claim item line management
-- Lifecycle: Submitted → UnderReview → Approved / Rejected
+- Claim submission against a shipment with validated optional supporting document
+- Claim item line management with currency matching and overflow guards
+- Lifecycle: Submitted → UnderReview → Approved / Rejected → PaymentProcessed → Closed
+- Approved amount cannot exceed the claimed amount or change currency
+- Rejection reasons and descriptions are trimmed and length-bounded
 - Payment processing on approved claims
 
+### AI-Enhanced Analytics
+- Predictive maintenance — per-vehicle risk from overdue schedules and odometer readings
+- Fuel anomaly detection — consumption spikes measured against each vehicle's own baseline
+- Claim risk/fraud scoring — explainable score from amount, customer history, documents and itemisation
+- Claim document extraction — structured fields from text or image documents, with strict validation and warnings
+- Inventory demand forecasting — average outflow, reorder point and suggested order quantity
+- Shipment ETA prediction — predicted delivery date, confidence score and delay risk
+- Fleet assistant — natural-language answers over a read-only fleet snapshot
+
+Every endpoint returns its deterministic result even when the AI provider is disabled; the model only adds a narrative, and `aiUsed` reports whether it was used.
+
 ### Financial Operations
-- Invoice creation and management
-- Payment processing via a mock payment gateway (injectable for real gateways)
-- Payment refunds and failure tracking
+- Invoice lifecycle: Draft → Issued → Paid / Cancelled, with Draft-only item edits
+- Line totals (`price × quantity`) and an invoice total derived from them
+- A payment is only accepted for an issued, unpaid invoice — never a draft or cancelled one
+- Payment processing via a mock gateway (injectable for real gateways), with provider/card validation
+- Failed gateway attempts are persisted with their reason so payment history stays complete
+- Payment refunds, payment history, and invoice state updated through a domain event
+
+### Audit Trail
+- `AuditLogs` records every authentication and profile action (login, lockout, password/email change, 2FA, admin actions)
+- Free-text fields are normalised and capped to the configured column sizes
+- Audit persistence is best-effort and cannot break the audited auth operation
 
 ### Identity & Access Management
 - User registration and login
@@ -429,6 +500,24 @@ Handler
 - Token blacklisting for logout revocation
 - Role-Based and Claims-Based Authorization
 - Account lock/unlock, deactivation, reactivation
+
+---
+
+## AI Endpoints
+
+All AI endpoints live under `api/ai` and share the deterministic-first contract.
+
+| Method | Route | Purpose |
+|--------|-------|---------|
+| `GET` | `api/ai/maintenance-forecast?vehicleId=` | Maintenance risk forecast (all vehicles when omitted) |
+| `GET` | `api/ai/fuel-anomalies?vehicleId=&lookbackDays=90` | Fuel consumption anomalies |
+| `GET` | `api/ai/inventory/demand-forecast?inventoryItemId=&lookbackDays=90&horizonDays=30` | Demand forecast and reorder suggestion |
+| `GET` | `api/ai/shipments/{id}/eta` | Delivery ETA, confidence and delay risk |
+| `GET` | `api/ai/claims/{id}/risk` | Claim risk/fraud assessment |
+| `POST` | `api/ai/claims/extract-document` | Extract claim fields from a text or image document |
+| `POST` | `api/ai/assistant` | Ask a question about the current fleet snapshot |
+
+The document-extraction endpoint accepts base64 content (`fileName`, `contentType`, `contentBase64`, optional `claimId`) and supports plain text, CSV, JSON, PNG, JPEG and WebP up to 5 MB.
 
 ---
 
@@ -492,8 +581,10 @@ SLFMS/
 │   │   ├── Invoices/
 │   │   ├── Payments/
 │   │   ├── Claim/
+│   │   ├── Ai/               # Fleet assistant
 │   │   └── Users/
 │   └── Common/
+│       ├── Ai/               # IAiService, prompts, JSON/narrative helpers
 │       ├── Behaviors/        # LoggingBehavior, ValidationBehavior
 │       └── Interfaces/       # IEmailService, ITokenService, ICacheService, ...
 │
@@ -517,7 +608,8 @@ SLFMS/
 │   │   └── Interceptors/     # DomainEventInterceptor, SoftDeleteInterceptor
 │   ├── Repositories/         # One repository per aggregate root
 │   ├── Services/             # EmailService, TokenBlacklistService,
-│   │                         # InMemoryCacheService, MockPaymentGateway
+│   │                         # InMemoryCacheService, MockPaymentGateway,
+│   │                         # OpenAiService
 │   └── Identity/             # ApplicationUser, IdentityService
 │
 ├── Domain.Tests/
@@ -527,14 +619,22 @@ SLFMS/
 │   ├── ShiftTests.cs
 │   ├── WarehouseTests.cs
 │   ├── InventoryItemTests.cs
-│   └── InvoiceTests.cs
+│   ├── InvoiceTests.cs
+│   ├── InsuranceClaimHardeningTests.cs
+│   └── PaymentHardeningTests.cs
+│
+├── Application.Tests/
+│   ├── Features/                      # handler tests with in-memory repositories
+│   └── Fakes/                         # repositories, unit of work, gateway, audit
 │
 ├── Architecture.Tests/
 │   ├── LayerDependencyTests.cs        # 5 enforced layer rules (NetArchTest)
 │   └── DomainEventInterceptorTests.cs # Post-commit event dispatch (SQLite in-memory)
 │
 └── API.Tests/
-    └── Exceptions/                    # GlobalExceptionHandler + TestServer pipeline
+    ├── Errors/                        # unified Problem Details contract
+    ├── Exceptions/                    # GlobalExceptionHandler + TestServer pipeline
+    └── Infrastructure/                # audit normalisation + DI registration guards
 ```
 
 ---
@@ -562,10 +662,18 @@ dotnet user-secrets set "Jwt:SecretKey" "<long-random-value>"
 # Optional: SMTP credentials for confirmation / reset emails
 dotnet user-secrets set "EmailSettings:Email" "you@gmail.com"
 dotnet user-secrets set "EmailSettings:Password" "<app-password>"
+
+# Optional: enable AI enrichment (OpenAI). Disabled by default.
+dotnet user-secrets set "Ai:Enabled" "true"
+dotnet user-secrets set "Ai:ApiKey" "<openai-api-key>"
 ```
 
 Production uses environment variables instead: `Jwt__SecretKey`,
-`EmailSettings__Password`, `ConnectionStrings__DefaultConnection`, and so on.
+`EmailSettings__Password`, `Ai__ApiKey`, `ConnectionStrings__DefaultConnection`, and so on.
+
+> AI is disabled unless `Ai:Enabled` is `true` **and** an API key is present.
+> When disabled, every AI endpoint still returns its deterministic result with
+> `aiUsed: false`; only the narrative is missing.
 
 The non-secret defaults live in `API/appsettings.json`:
 
@@ -583,6 +691,11 @@ The non-secret defaults live in `API/appsettings.json`:
   "EmailSettings": {
     "Host": "smtp.gmail.com",
     "Port": 587
+  },
+  "Ai": {
+    "Enabled": false,
+    "BaseUrl": "https://api.openai.com/v1",
+    "Model": "gpt-4o-mini"
   }
 }
 ```
@@ -615,13 +728,13 @@ Swagger UI: `https://localhost:{port}/swagger`
 dotnet test
 ```
 
-The test suite covers:
+The suite currently contains **729 passing tests**:
 
-- **Domain Unit Tests** — aggregate behavior for all 10 aggregates (hire/suspend/reactivate, dispatch/deliver/cancel, add-stock/remove-stock, etc.)
+- **Domain Unit Tests** — aggregate behavior for all 10 aggregates (lifecycle transitions, invariants, value-object validation, money/currency rules, etc.)
+- **Application Handler Tests** — commands and queries exercised with in-memory repositories, a fake unit of work, a fake payment gateway, a fake audit service and a fake AI service; they assert tracked reads, NotFound, invalid input, persistence, and that AI enrichment degrades cleanly when disabled
 - **Architecture Tests** — 5 layer dependency rules enforced with NetArchTest (Domain has no Infrastructure references, handlers and aggregates are sealed, etc.)
 - **Interceptor Regression Tests** — domain events are published only after a successful commit, and a failed save (real DB constraint violation on SQLite in-memory) triggers no side effects
-
-A detailed evaluation and phased plan lives in [ROADMAP.md](ROADMAP.md).
+- **API Contract Tests** — the unified Problem Details contract over a real TestServer, plus composition-root guards (for example, every notification handler is registered exactly once)
 
 ---
 
@@ -630,25 +743,37 @@ A detailed evaluation and phased plan lives in [ROADMAP.md](ROADMAP.md).
 ### Implemented
 
 - All 10 domain aggregates with rich behavior
-- 76 domain events dispatched **only after a successful database commit** (with regression tests)
-- 26 business rules
-- 32 value objects
+- 77 domain events dispatched **only after a successful database commit** (with regression tests)
+- 29 business rules
+- 34 value objects
 - CQRS with 10 vertical slices
+- Six AI-assisted analytics features plus a fleet assistant, all deterministic-first with optional OpenAI enrichment
 - Full authentication stack (JWT + Refresh Tokens + TOTP 2FA + token blacklisting)
-- Soft delete and audit logging via interceptors
-- Domain unit tests + architecture tests + interceptor regression tests
+- Soft delete and best-effort audit logging
+- Domain, application, architecture, interceptor and API contract tests (729 passing)
 - Clean Domain layer (EF Core / ASP.NET / AutoMapper removed from Domain; enforced by architecture tests)
 - All projects unified on a single target framework (net10.0), packages upgraded to remove known vulnerabilities
 - Collection of known real bugs fixed (unassigned controller fields, shadowed repository context, null-dereference guards)
+
+### Backend Core Hardening
+
+The core modules below were hardened without changing the monolith / Clean Architecture / DDD-CQRS structure:
+
+- **Inventory & Warehouse** — aggregate/value-object invariants, tracked writes, uniqueness checks, handler error propagation, validator alignment
+- **Invoice** — explicit Draft → Issued → Paid / Cancelled lifecycle, `price × quantity` line totals, Draft-only edits, async `Result` handlers and a details projection
+- **Claims** — every `CheckRule` result propagated, trimmed/bounded text, currency matching, overflow guards, validated amount/document factories
+- **Payments** — invoice-state gating before charging, validated payment methods, gateway failures persisted and returned as 502, tracked refunds, status-filtered history
+- **Audit** — DB-safe normalisation of audit rows, best-effort persistence, and a guard against duplicate notification-handler registration
+- **Cross-cutting** — no blocking `.Result` calls, `CompleteAsync` always receives the request token, read queries are no-tracking, write queries are explicitly tracked
 
 ### Planned
 
 - **Outbox Pattern** — guaranteed event delivery even on crash after commit (top priority)
 - **Optimistic Concurrency** — real `rowversion` tokens on Version columns + `409 Conflict` handling
-- **Security hardening** — hash refresh tokens at rest, move the token blacklist to Redis (survives restart / multi-instance), fix user enumeration in login
+- **Security hardening** — hash refresh tokens at rest, move the token blacklist to Redis (survives restart / multi-instance)
 - **Query side** — pagination for all list endpoints
-- **Repository/UoW cleanup** — expose every aggregate consistently
-- **Housekeeping** — remove `bin/obj/.vs` from git tracking, fix the `Presistence` folder/namespace typo, remove leftover third-project namespaces
+- **Repository/UoW cleanup** — extend the tracked-read/no-tracking contract to the remaining slices
+- **Housekeeping** — remove `bin/obj/.vs` from git tracking, fix any remaining legacy namespaces
 - Docker support
 - GitHub Actions CI/CD
 - Background processing (HostedService / message bus)

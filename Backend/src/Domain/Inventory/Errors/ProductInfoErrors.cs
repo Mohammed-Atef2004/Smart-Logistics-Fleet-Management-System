@@ -1,16 +1,25 @@
 ﻿using Domain.SharedKernel;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Domain.Inventory.Errors
 {
-    public class ProductInfoErrors
+    public static class ProductInfoErrors
     {
-        public static Error EmptySku = new("ProductInfo.EmptySku", "SKU cannot be empty.");
-        public static Error EmptyName = new("ProductInfo.EmptyName", "Product name cannot be empty.");
-        public static Error DuplicateSku = new("ProductInfo.DuplicateSku", "Sku Is Dublicated");
+        public static readonly Error EmptySku =
+            new("ProductInfo.EmptySku", "SKU cannot be empty.");
+
+        public static readonly Error EmptyName =
+            new("ProductInfo.EmptyName", "Product name cannot be empty.");
+
+        public static readonly Error SkuTooLong =
+            new("ProductInfo.SkuTooLong", "SKU cannot exceed 100 characters.");
+
+        public static readonly Error NameTooLong =
+            new("ProductInfo.NameTooLong", "Product name cannot exceed 300 characters.");
+
+        public static readonly Error DescriptionTooLong =
+            new("ProductInfo.DescriptionTooLong", "Product description cannot exceed 1000 characters.");
+
+        public static readonly Error DuplicateSku =
+            new("ProductInfo.DuplicateSku", "An inventory item with the same SKU already exists.");
     }
 }

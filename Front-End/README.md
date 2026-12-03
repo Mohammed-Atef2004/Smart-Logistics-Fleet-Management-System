@@ -14,6 +14,7 @@ Enterprise Angular frontend for **Smart Logistics & Fleet Management System (SLF
 - **Inventory**: Stock list with reorder & out-of-stock health badges, create item, add/remove stock, adjust reorder threshold, update product info & weight, deactivate
 - **Invoices & Payments**: Draft/Issued/Paid/Cancelled invoices, add line items, issue/cancel, payment history & details, process payment (CreditCard / BankTransfer / Cash), issue refunds
 - **Insurance Claims**: Pending queue & status filter, submit claim with optional document metadata, start review, approve, reject, process payout
+- **AI Operations**: Fleet assistant over a live snapshot, predictive maintenance, fuel anomaly detection, inventory demand forecasting, shipment ETA prediction, claim risk scoring, and claim document extraction (text or image)
 - **Profile & 2FA**: View profile, update name/email/password/phone, generate TOTP QR code (`qrcode`) and enable/disable 2FA
 - **Admin Console** (`Admin` / `SuperAdmin`): Change user role, deactivate, reactivate, unlock account, soft delete
 

@@ -2,6 +2,5 @@
 
 namespace Application.Features.Invoices.Commands.Issue
 {
-    public record IssueInvoiceCommand
-        (InvoiceId invoiceId):IRequest<Result>;
+    public sealed record IssueInvoiceCommand(InvoiceId InvoiceId) : IRequest<Result>;
 }

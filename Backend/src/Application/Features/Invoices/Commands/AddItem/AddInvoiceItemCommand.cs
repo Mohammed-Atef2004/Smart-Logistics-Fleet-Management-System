@@ -1,11 +1,10 @@
-﻿using Domain.Invoices;
-using Domain.Invoices.ValueObjects;
+﻿using Domain.Invoices.ValueObjects;
 
 namespace Application.Features.Invoices.Commands.AddItem
 {
-    public record AddInvoiceItemCommand
-        (InvoiceId invoiceId,
-        string description,
-        decimal price,
-        int quantity):IRequest<Result>;
+    public sealed record AddInvoiceItemCommand(
+        InvoiceId InvoiceId,
+        string Description,
+        decimal Price,
+        int Quantity) : IRequest<Result>;
 }

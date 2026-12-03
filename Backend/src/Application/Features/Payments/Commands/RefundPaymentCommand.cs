@@ -1,6 +1,6 @@
 ﻿using Domain.Payments;
 using Domain.Payments.Errors;
-using Microsoft.EntityFrameworkCore;
+using Domain.Payments.ValueObjects;
 
 namespace Application.Payments.Commands.RefundPayment;
 
@@ -43,19 +43,19 @@ public sealed class RefundPaymentCommandHandler
         RefundPaymentCommand command,
         CancellationToken cancellationToken)
     {
-        var payment = await _paymentRepository.Query
-            .FirstOrDefaultAsync(
-                x => x.Id == new Domain.Payments.ValueObjects.PaymentId(command.PaymentId),
-                cancellationToken);
+        // Tracked read: Query is AsNoTracking, so a refund through it would be lost.
+        var payment = await _paymentRepository.GetByIdAsync(
+            new PaymentId(command.PaymentId),
+            cancellationToken);
 
         if (payment is null)
             return Result.Failure(PaymentErrors.NotFound);
 
         var result = payment.Refund();
-
         if (result.IsFailure)
             return result;
 
+        _paymentRepository.Update(payment);
         await _unitOfWork.CompleteAsync(cancellationToken);
 
         return Result.Success();

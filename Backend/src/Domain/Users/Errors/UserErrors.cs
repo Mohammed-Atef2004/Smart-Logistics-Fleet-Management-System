@@ -44,6 +44,13 @@ public static class UserErrors
     public static readonly Error InvalidCredentials =
         new("User.InvalidCredentials", "Invalid email or password.");
 
+    // Used by authenticated profile/security flows when the password supplied
+    // in the request body is wrong. Deliberately distinct from
+    // InvalidCredentials so the API can answer 400 instead of 401 and the
+    // client does not interpret it as an expired session and log the user out.
+    public static readonly Error InvalidCurrentPassword =
+        new("User.InvalidCurrentPassword", "The current password is incorrect.");
+
     public static readonly Error EmailNotConfirmed =
         new("User.EmailNotConfirmed", "Please confirm your email address before logging in.");
 
@@ -77,6 +84,17 @@ public static class UserErrors
 
     public static readonly Error InvalidTotpCode =
         new("User.Security.InvalidTotpCode", "The provided TotpCode is invalid.");
+
+    // Used only by the login 2FA step. A wrong code during login is an
+    // authentication failure (401); the same mistake in an authenticated
+    // profile flow is a bad request (400) and must not end the session.
+    public static readonly Error InvalidLoginCode =
+        new("User.Security.InvalidLoginCode",
+            "The verification code is invalid. Please try again.");
+
+    public static readonly Error TwoFactorCodeRequired =
+        new("User.Security.TwoFactorCodeRequired",
+            "A two-factor authentication code is required for this account.");
 
     public static readonly Error TokenGenerationFailed =
         new("User.Security.TokenGenerationFailed",

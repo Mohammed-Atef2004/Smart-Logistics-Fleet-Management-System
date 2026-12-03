@@ -2,6 +2,7 @@
 using Domain.Inventory;
 using Domain.Shifts;
 using Domain.Shipments;
+using Application.Common.Ai;
 using Application.Common.Interfaces;
 using Application.Features.Users.Services;
 using Domain.Claims;
@@ -17,10 +18,12 @@ using Infrastructure.Persistence.Interceptors;
 using Infrastructure.Repositories;
 using Infrastructure.Repositories.Shared;
 using Infrastructure.Services;
+using Infrastructure.Services.Ai;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Infrastructure.Persistence
 {
@@ -48,8 +51,10 @@ namespace Infrastructure.Persistence
                 configuration.GetSection(Application.Common.Settings.EmailSettings.SectionName));
 
             services.AddScoped<IVehicleRepository, VehicleRepository>();
+            services.AddScoped<IVehicleFuelReadingRepository, VehicleFuelReadingRepository>();
             services.AddScoped<IWarehouseRepository, WarehouseRepository>();
             services.AddScoped<IInventoryItemRepository, InventoryItemRepository>();
+            services.AddScoped<IInventoryMovementRepository, InventoryMovementRepository>();
             services.AddScoped<IUserRepository, UserRepository>();
             services.AddScoped<IInvoiceRepository, InvoiceRepository>();
             services.AddScoped<IClaimRepository,ClaimRepository>();
@@ -62,6 +67,15 @@ namespace Infrastructure.Persistence
             services.AddScoped<IVehicleUniquenessChecker, VehicleUniquenessChecker>();
             services.AddScoped<IDriverUniquenessChecker, DriverUniquenessChecker>();
             services.AddScoped<IPaymentGateway, MockPaymentGateway>();
+
+            // OpenAI-compatible client. The typed client is registered even when
+            // Ai:Enabled is false; the service then returns Ai.NotConfigured
+            // without making a network call, so slices can degrade gracefully.
+            services.AddHttpClient<IAiService, OpenAiService>((sp, client) =>
+            {
+                var settings = sp.GetRequiredService<IOptions<AiSettings>>().Value;
+                client.Timeout = TimeSpan.FromSeconds(Math.Clamp(settings.TimeoutSeconds, 5, 120));
+            });
 
             // 7. Register Services
             services.AddHttpContextAccessor();

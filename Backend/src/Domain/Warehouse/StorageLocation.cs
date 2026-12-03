@@ -1,26 +1,29 @@
-﻿// StorageLocation.cs
-using Domain.Common;
+﻿using Domain.Common;
 using Domain.Inventory.ValueObjects;
 using Domain.SharedKernel;
 using Domain.Warehouse.Errors;
 using Domain.Warehouse.ValueObjects;
-using System;
-using System.Collections.Generic;
-using System.Linq;
 
 namespace Domain.Warehouse
 {
+    /// <summary>
+    /// Storage location inside a warehouse. It reserves one capacity slot per
+    /// assigned item and refuses to deactivate while items are still stored.
+    /// </summary>
     public sealed class StorageLocation : Entity<StorageLocationId>
     {
-        public string Name { get; private set; }
-        public Capacity Capacity { get; private set; }
+        public const int MaxNameLength = 200;
+
+        public string Name { get; private set; } = default!;
+        public Capacity Capacity { get; private set; } = default!;
         public bool IsActive { get; private set; }
 
-        // ⚡ AssignedItems as primitive Guid collection
+        // Assigned items are stored as primitive ids; the inventory aggregate
+        // owns the authoritative cross-reference.
         private readonly List<Guid> _assignedItemIds = new();
         public IReadOnlyCollection<Guid> AssignedItems => _assignedItemIds.AsReadOnly();
 
-        private StorageLocation() { }
+        private StorageLocation() { } // EF Core
 
         private StorageLocation(StorageLocationId id, string name, Capacity capacity) : base(id)
         {
@@ -31,16 +34,29 @@ namespace Domain.Warehouse
 
         internal static Result<StorageLocation> Create(StorageLocationId id, string name, Capacity capacity)
         {
-            if (string.IsNullOrWhiteSpace(name))
+            if (id is null || id.Value == Guid.Empty)
+                return Result<StorageLocation>.Failure(StorageLocationErrors.InvalidLocationId);
+
+            if (capacity is null)
+                return Result<StorageLocation>.Failure(StorageLocationErrors.InvalidCapacity);
+
+            var normalizedName = name?.Trim();
+            if (string.IsNullOrWhiteSpace(normalizedName))
                 return Result<StorageLocation>.Failure(StorageLocationErrors.LocationEmptyName);
 
-            return Result<StorageLocation>.Success(new StorageLocation(id, name, capacity));
+            if (normalizedName.Length > MaxNameLength)
+                return Result<StorageLocation>.Failure(StorageLocationErrors.LocationNameTooLong);
+
+            return Result<StorageLocation>.Success(new StorageLocation(id, normalizedName, capacity));
         }
 
         internal Result AssignItem(InventoryItemId itemId)
         {
             if (!IsActive)
                 return Result.Failure(StorageLocationErrors.LocationInactive);
+
+            if (itemId is null || itemId.Value == Guid.Empty)
+                return Result.Failure(StorageLocationErrors.InvalidItemId);
 
             if (_assignedItemIds.Contains(itemId.Value))
                 return Result.Failure(StorageLocationErrors.ItemAlreadyAssigned);
@@ -57,6 +73,9 @@ namespace Domain.Warehouse
 
         internal Result UnassignItem(InventoryItemId itemId)
         {
+            if (itemId is null || itemId.Value == Guid.Empty)
+                return Result.Failure(StorageLocationErrors.InvalidItemId);
+
             if (!_assignedItemIds.Contains(itemId.Value))
                 return Result.Failure(StorageLocationErrors.ItemNotAssigned);
 
@@ -84,10 +103,14 @@ namespace Domain.Warehouse
 
         internal Result Rename(string newName)
         {
-            if (string.IsNullOrWhiteSpace(newName))
+            var normalizedName = newName?.Trim();
+            if (string.IsNullOrWhiteSpace(normalizedName))
                 return Result.Failure(StorageLocationErrors.LocationEmptyName);
 
-            Name = newName;
+            if (normalizedName.Length > MaxNameLength)
+                return Result.Failure(StorageLocationErrors.LocationNameTooLong);
+
+            Name = normalizedName;
             return Result.Success();
         }
     }

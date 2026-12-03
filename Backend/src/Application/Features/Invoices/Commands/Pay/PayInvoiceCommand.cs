@@ -2,8 +2,5 @@
 
 namespace Application.Features.Invoices.Commands.Pay
 {
-    public record PayInvoiceCommand
-    (
-       InvoiceId invoiceId
-    ): IRequest<Result>;
+    public sealed record PayInvoiceCommand(InvoiceId InvoiceId) : IRequest<Result>;
 }

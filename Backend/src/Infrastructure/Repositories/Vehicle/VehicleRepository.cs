@@ -77,6 +77,16 @@ public sealed class VehicleRepository : GenericRepository<Vehicle>, IVehicleRepo
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Vehicle>> GetAllWithMaintenanceAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return await _dbSet
+            .AsNoTracking()
+            .Include(v => v.MaintenanceSchedules)
+            .OrderBy(v => v.PlateNumber.Value)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<Vehicle>> GetByStatusAsync(
         VehicleStatus status,
         CancellationToken cancellationToken = default)

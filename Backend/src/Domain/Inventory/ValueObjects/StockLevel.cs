@@ -1,14 +1,13 @@
 ﻿using Domain.Common;
 using Domain.Inventory.Errors;
 using Domain.SharedKernel;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Domain.Inventory.ValueObjects
 {
+    /// <summary>
+    /// Immutable stock snapshot. Every mutation returns a new instance, which
+    /// keeps the aggregate free of partial state when a transition fails.
+    /// </summary>
     public sealed class StockLevel : ValueObject
     {
         public int Quantity { get; }
@@ -40,6 +39,9 @@ namespace Domain.Inventory.ValueObjects
             if (units <= 0)
                 return Result<StockLevel>.Failure(StockLevelErrors.InvalidUnits);
 
+            if (units > int.MaxValue - Quantity)
+                return Result<StockLevel>.Failure(StockLevelErrors.QuantityOverflow);
+
             return Result<StockLevel>.Success(new StockLevel(Quantity + units, ReorderThreshold));
         }
 
@@ -48,7 +50,7 @@ namespace Domain.Inventory.ValueObjects
             if (units <= 0)
                 return Result<StockLevel>.Failure(StockLevelErrors.InvalidUnits);
 
-            if (Quantity - units < 0)
+            if (units > Quantity)
                 return Result<StockLevel>.Failure(StockLevelErrors.InsufficientStock);
 
             return Result<StockLevel>.Success(new StockLevel(Quantity - units, ReorderThreshold));

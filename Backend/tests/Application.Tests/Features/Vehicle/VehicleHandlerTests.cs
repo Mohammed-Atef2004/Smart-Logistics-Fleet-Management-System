@@ -28,6 +28,7 @@ namespace Application.Tests.Features.Vehicle;
 public class VehicleHandlerTests
 {
     private readonly FakeVehicleRepository _repo = new();
+    private readonly FakeVehicleFuelReadingRepository _fuelReadings = new();
     private readonly FakeUnitOfWork _uow = new();
 
     private VehicleAggregate NewVehicleInRepo()
@@ -210,7 +211,7 @@ public class VehicleHandlerTests
     [Fact]
     public async Task RecordFuel_VehicleNotFound_Should_Fail()
     {
-        var handler = new RecordFuelConsumptionCommandHandler(_uow, _repo);
+        var handler = new RecordFuelConsumptionCommandHandler(_uow, _repo, _fuelReadings);
 
         var result = await handler.Handle(
             new RecordFuelConsumptionCommand(Guid.NewGuid(), 50, 1000), CancellationToken.None);
@@ -222,13 +223,52 @@ public class VehicleHandlerTests
     public async Task RecordFuel_ValidCommand_Should_Record_And_Save()
     {
         var vehicle = NewVehicleInRepo();
-        var handler = new RecordFuelConsumptionCommandHandler(_uow, _repo);
+        var handler = new RecordFuelConsumptionCommandHandler(_uow, _repo, _fuelReadings);
 
         var result = await handler.Handle(
             new RecordFuelConsumptionCommand(vehicle.Id.Value, 45.5m, 12500), CancellationToken.None);
 
         result.IsSuccess.Should().BeTrue();
         vehicle.FuelConsumption!.Liters.Should().Be(45.5m);
+        _fuelReadings.Added.Should().ContainSingle();
+        _fuelReadings.Added[0].VehicleId.Should().Be(vehicle.Id.Value);
+        _fuelReadings.Added[0].LitersPer100Km.Should().BeNull();
+        _uow.SaveCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task RecordFuel_SecondReading_Should_Derive_Consumption()
+    {
+        var vehicle = NewVehicleInRepo();
+        var handler = new RecordFuelConsumptionCommandHandler(_uow, _repo, _fuelReadings);
+
+        await handler.Handle(
+            new RecordFuelConsumptionCommand(vehicle.Id.Value, 40m, 10000), CancellationToken.None);
+
+        var result = await handler.Handle(
+            new RecordFuelConsumptionCommand(vehicle.Id.Value, 30m, 10500), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _fuelReadings.Added.Should().HaveCount(2);
+        _fuelReadings.Added[1].DistanceSinceLastReadingKm.Should().Be(500m);
+        _fuelReadings.Added[1].LitersPer100Km.Should().Be(6m);
+    }
+
+    [Fact]
+    public async Task RecordFuel_RolledBackOdometer_Should_Fail_Without_Saving()
+    {
+        var vehicle = NewVehicleInRepo();
+        var handler = new RecordFuelConsumptionCommandHandler(_uow, _repo, _fuelReadings);
+
+        await handler.Handle(
+            new RecordFuelConsumptionCommand(vehicle.Id.Value, 40m, 10000), CancellationToken.None);
+
+        var result = await handler.Handle(
+            new RecordFuelConsumptionCommand(vehicle.Id.Value, 30m, 9000), CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("FuelReading.OdometerRolledBack");
+        _fuelReadings.Added.Should().ContainSingle();
         _uow.SaveCount.Should().Be(1);
     }
 

@@ -1,5 +1,4 @@
 ﻿using Domain.Invoices;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Invoices.Commands.Pay
 {
@@ -8,23 +7,30 @@ namespace Application.Features.Invoices.Commands.Pay
         private readonly IUnitOfWork _unitOfWork;
         private readonly IInvoiceRepository _invoiceRepository;
 
-        public PayInvoiceCommandHandler(IUnitOfWork unitOfWork, IInvoiceRepository invoiceRepository)
+        public PayInvoiceCommandHandler(
+            IUnitOfWork unitOfWork,
+            IInvoiceRepository invoiceRepository)
         {
             _unitOfWork = unitOfWork;
             _invoiceRepository = invoiceRepository;
         }
 
-        public Task<Result> Handle(PayInvoiceCommand request, CancellationToken cancellationToken)
+        public async Task<Result> Handle(
+            PayInvoiceCommand request,
+            CancellationToken cancellationToken)
         {
-            var invoice = _invoiceRepository.EntityQuery.FirstOrDefaultAsync(x => x.Id == request.invoiceId).Result;
-            if (invoice == null)
-            {
-                return Task.FromResult(Result.Failure(InvoiceErrors.NotFound));
-            }
-            invoice.Pay();
+            var invoice = await _invoiceRepository.GetByIdAsync(request.InvoiceId, cancellationToken);
+            if (invoice is null)
+                return Result.Failure(InvoiceErrors.NotFound);
+
+            var result = invoice.Pay();
+            if (result.IsFailure)
+                return result;
+
             _invoiceRepository.Update(invoice);
-            _unitOfWork.CompleteAsync(cancellationToken);
-            return Task.FromResult(Result.Success());
+            await _unitOfWork.CompleteAsync(cancellationToken);
+
+            return Result.Success();
         }
     }
 }

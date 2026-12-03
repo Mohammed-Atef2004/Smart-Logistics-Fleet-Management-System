@@ -32,12 +32,33 @@ public class ErrorStatusMapperTests
     [InlineData("User.InvalidCredentials", 401)]
     [InlineData("User.NotAuthenticated", 401)]
     [InlineData("Auth.TokenRevoked", 401)]
+    [InlineData("Auth.Unauthorized", 401)]
+    [InlineData("Auth.Forbidden", 403)]
+    [InlineData("User.Security.InvalidLoginCode", 401)]
     [InlineData("User.Deactivated", 403)]
     [InlineData("User.EmailNotConfirmed", 403)]
     [InlineData("User.CannotDeleteSuperAdmin", 403)]
+    // Body-supplied re-authentication failures are 400, not 401
+    [InlineData("User.InvalidCurrentPassword", 400)]
+    [InlineData("User.Security.InvalidTotpCode", 400)]
+    [InlineData("User.Security.PasswordAlreadyUsed", 400)]
+    [InlineData("User.Security.TwoFactorCodeRequired", 400)]
+    [InlineData("Identity.Error", 400)]
+    // Account/state conflicts
+    [InlineData("User.Security.TwoFactorNotEnabled", 409)]
     // Infrastructure
     [InlineData("Email.SendFailed", 503)]
     [InlineData("Email.RemoteServiceError", 503)]
+    // AI provider
+    [InlineData("Ai.NotConfigured", 503)]
+    [InlineData("Ai.AuthenticationFailed", 503)]
+    [InlineData("Ai.UpstreamFailure", 502)]
+    [InlineData("Ai.InvalidResponse", 502)]
+    [InlineData("Ai.Timeout", 504)]
+    [InlineData("Ai.RateLimited", 429)]
+    [InlineData("Ai.UnsupportedDocument", 415)]
+    [InlineData("Ai.DocumentTooLarge", 413)]
+    [InlineData("Ai.InvalidQuestion", 400)]
     // Internal
     [InlineData("User.InvalidIdentityReference", 500)]
     [InlineData("User.Security.TokenGenerationFailed", 500)]

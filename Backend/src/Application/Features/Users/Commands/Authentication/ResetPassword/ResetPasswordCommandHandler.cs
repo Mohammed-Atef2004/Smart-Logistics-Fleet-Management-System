@@ -48,6 +48,28 @@ namespace Application.Features.Users.Commands.Authentication.ResetPassword
             if (usable.IsFailure)
                 return usable;
 
+            // A reset link alone must not bypass the second factor: if the
+            // account has 2FA enabled, the reset request has to prove ownership
+            // of the authenticator as well (same rule as the profile flows).
+            if (user.IsTwoFactorEnabled)
+            {
+                if (string.IsNullOrEmpty(command.TwoFactorCode) ||
+                    !_totpService.Verify(user.TwoFactorSecret!, command.TwoFactorCode))
+                {
+                    await _auditService.LogAsync(new AuditEntry(
+                        ActorId: user.Id,
+                        Action: AuditActions.UserResetPassword,
+                        EntityType: "User",
+                        EntityId: user.Id,
+                        IpAddress: ipAddress,
+                        Succeeded: false,
+                        FailureReason: "Invalid or missing two-factor code during password reset."
+                    ), ct);
+
+                    return Result.Failure(UserErrors.InvalidTotpCode);
+                }
+            }
+
             var isPasswordReused = user.PasswordHashes.Any(h => _passwordHasher.VerifyPassword(command.NewPassword, h));
 
             // Reject a reused password BEFORE touching the identity store:

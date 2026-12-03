@@ -1,10 +1,9 @@
 ﻿using Domain.Warehouse;
+using Domain.Warehouse.Errors;
 using Domain.Warehouse.ValueObjects;
 
 namespace Application.Warehouses.CreateWarehouse
 {
-    // ──────────────────────────── Handler ────────────────────────────
-
     public sealed class CreateWarehouseCommandHandler
         : IRequestHandler<CreateWarehouseCommand, Result<CreateWarehouseResponse>>
     {
@@ -32,9 +31,18 @@ namespace Application.Warehouses.CreateWarehouse
             if (addressResult.IsFailure)
                 return Result<CreateWarehouseResponse>.Failure(addressResult.Error);
 
-            var warehouseId = WarehouseId.From(Guid.NewGuid());
+            // The aggregate validates and trims the name; check uniqueness here
+            // because it needs the repository.
+            var normalizedName = command.Name?.Trim();
+            if (string.IsNullOrWhiteSpace(normalizedName))
+                return Result<CreateWarehouseResponse>.Failure(WarehouseErrors.EmptyName);
 
-            var warehouseResult = Warehouse.Create(warehouseId, command.Name, addressResult.Value);
+            if (await _warehouseRepository.NameExistsAsync(normalizedName, cancellationToken))
+                return Result<CreateWarehouseResponse>.Failure(WarehouseErrors.DuplicateName);
+
+            var warehouseId = WarehouseId.New();
+
+            var warehouseResult = Warehouse.Create(warehouseId, normalizedName, addressResult.Value);
             if (warehouseResult.IsFailure)
                 return Result<CreateWarehouseResponse>.Failure(warehouseResult.Error);
 

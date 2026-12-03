@@ -1,12 +1,9 @@
 ﻿using Domain.Warehouse;
 using Domain.Warehouse.Errors;
 using Domain.Warehouse.ValueObjects;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Warehouses.UpdateAddress
 {
-    // ──────────────────────────── Handler ────────────────────────────
-
     public sealed class UpdateWarehouseAddressCommandHandler
         : IRequestHandler<UpdateWarehouseAddressCommand, Result>
     {
@@ -27,7 +24,7 @@ namespace Application.Warehouses.UpdateAddress
         {
             var warehouseId = WarehouseId.From(command.WarehouseId);
 
-            var warehouse = await _warehouseRepository.EntityQuery.FirstOrDefaultAsync(c=>c.Id==warehouseId, cancellationToken);
+            var warehouse = await _warehouseRepository.GetByIdAsync(warehouseId, cancellationToken);
             if (warehouse is null)
                 return Result.Failure(WarehouseErrors.NotFound);
 
@@ -42,7 +39,7 @@ namespace Application.Warehouses.UpdateAddress
 
             var result = warehouse.UpdateAddress(addressResult.Value);
             if (result.IsFailure)
-                return Result.Failure(result.Error);
+                return result;
 
             _warehouseRepository.Update(warehouse);
             await _unitOfWork.CompleteAsync(cancellationToken);

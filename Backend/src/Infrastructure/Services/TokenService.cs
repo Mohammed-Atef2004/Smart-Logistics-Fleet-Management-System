@@ -99,8 +99,10 @@ public sealed class TokenService : ITokenService
 
         // Defence in depth: a still-valid refresh token must not resurrect a
         // deactivated or deleted account.
-        var domainUserIsUsable = await _db.Users
-            .AnyAsync(u => u.Id == user.DomainUserId && u.IsActive && !u.IsDeleted, ct);
+        // Link the identity record to the domain aggregate through IdentityId;
+        // DomainUserId is optional metadata and is not populated for every user.
+        var domainUserIsUsable = await _db.DomainUsers
+            .AnyAsync(u => u.IdentityId == user.Id && u.IsActive && !u.IsDeleted, ct);
 
         if (!domainUserIsUsable)
             return null;

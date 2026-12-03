@@ -4,12 +4,9 @@ using Domain.Inventory.ValueObjects;
 using Domain.Warehouse;
 using Domain.Warehouse.Errors;
 using Domain.Warehouse.ValueObjects;
-using Microsoft.EntityFrameworkCore;
 
 namespace Application.Warehouses.AssignItemToLocation
 {
-    // ──────────────────────────── Handler ────────────────────────────
-
     public sealed class AssignItemToLocationCommandHandler
         : IRequestHandler<AssignItemToLocationCommand, Result>
     {
@@ -35,21 +32,29 @@ namespace Application.Warehouses.AssignItemToLocation
             var locationId = StorageLocationId.From(command.StorageLocationId);
             var itemId = InventoryItemId.From(command.InventoryItemId);
 
-            var warehouse = await _warehouseRepository.EntityQuery.FirstOrDefaultAsync(c => c.Id == warehouseId, cancellationToken);
+            var warehouse = await _warehouseRepository.GetByIdAsync(warehouseId, cancellationToken);
             if (warehouse is null)
                 return Result.Failure(WarehouseErrors.NotFound);
 
-            var item = await _inventoryItemRepository.EntityQuery.FirstOrDefaultAsync(c=>c.Id==itemId, cancellationToken);
+            var item = await _inventoryItemRepository.GetByIdAsync(itemId, cancellationToken);
             if (item is null)
                 return Result.Failure(InventoryErrors.NotFound);
 
+            // Guard both aggregates before mutating either one, so a rejected
+            // assignment leaves no partially changed entity behind.
+            if (!item.IsActive)
+                return Result.Failure(InventoryErrors.Inactive);
+
+            if (item.WarehouseId is not null)
+                return Result.Failure(InventoryErrors.AlreadyAssignedToLocation);
+
             var warehouseResult = warehouse.AssignItemToLocation(locationId, itemId);
             if (warehouseResult.IsFailure)
-                return Result.Failure(warehouseResult.Error);
+                return warehouseResult;
 
             var itemResult = item.AssignToLocation(warehouseId, locationId);
             if (itemResult.IsFailure)
-                return Result.Failure(itemResult.Error);
+                return itemResult;
 
             _warehouseRepository.Update(warehouse);
             _inventoryItemRepository.Update(item);

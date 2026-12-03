@@ -1,3 +1,4 @@
+using Application.Features.Users;
 using Application.Features.Users.Commands.Authentication.ResetPassword;
 using Application.Tests.Fakes;
 using Domain.Users;
@@ -19,13 +20,14 @@ public class ResetPasswordCommandHandlerTests
     private readonly FakeTokenService _tokens = new();
     private readonly FakePasswordHasher _hasher = new();
     private readonly FakeAuditService _audit = new();
+    private readonly FakeTotpService _totp = new();
     private readonly ResetPasswordCommandHandler _handler;
     private readonly User _user;
 
     public ResetPasswordCommandHandlerTests()
     {
         _handler = new ResetPasswordCommandHandler(
-            _repo, _identity, _hasher, _tokens, _audit, _uow, new FakeTotpService(), new TestHttpContextAccessor());
+            _repo, _identity, _hasher, _tokens, _audit, _uow, _totp, new TestHttpContextAccessor());
 
         _user = User.Create(
             "identity-1",
@@ -36,7 +38,8 @@ public class ResetPasswordCommandHandlerTests
         _identity.Seed("identity-1", "user@example.com", "Password1!");
     }
 
-    private ResetPasswordCommand Command(string @new = "NewPassword1!") => new(_user.Id, "reset-token", @new, TwoFactorCode: null);
+    private ResetPasswordCommand Command(string @new = "NewPassword1!", string? code = null)
+        => new(_user.Id, "reset-token", @new, TwoFactorCode: code);
 
     [Fact]
     public async Task Handle_ValidToken_ShouldUpdateHistory_AndRevokeRefreshToken()
@@ -75,5 +78,37 @@ public class ResetPasswordCommandHandlerTests
         var result = await _handler.Handle(Command(), CancellationToken.None);
 
         result.Error.Should().Be(UserErrors.NotFound);
+    }
+
+    [Fact]
+    public async Task Handle_TwoFactorEnabled_WithoutCode_ShouldFail_AndNotReset()
+    {
+        _user.EnableTwoFactor("SECRET32BASE");
+        await _repo.AddAsync(_user);
+
+        var result = await _handler.Handle(Command(), CancellationToken.None);
+
+        result.Error.Should().Be(UserErrors.InvalidTotpCode);
+
+        // The reset link alone must not change the password.
+        (await _identity.CheckPasswordAsync("user@example.com", "Password1!")).Should().BeTrue();
+        (await _identity.CheckPasswordAsync("user@example.com", "NewPassword1!")).Should().BeFalse();
+        _tokens.RevokedUsers.Should().BeEmpty();
+        _audit.Entries.Should().Contain(e =>
+            e.Action == AuditActions.UserResetPassword && !e.Succeeded);
+    }
+
+    [Fact]
+    public async Task Handle_TwoFactorEnabled_WithValidCode_ShouldSucceed()
+    {
+        _user.EnableTwoFactor("SECRET32BASE");
+        _totp.SetValid("SECRET32BASE", "654321");
+        await _repo.AddAsync(_user);
+
+        var result = await _handler.Handle(Command(code: "654321"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _user.PasswordHashes.Should().Contain(_hasher.HashPassword("NewPassword1!"));
+        _tokens.RevokedUsers.Should().Contain("identity-1");
     }
 }

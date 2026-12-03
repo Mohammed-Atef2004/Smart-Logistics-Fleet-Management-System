@@ -1,54 +1,60 @@
-﻿using Domain.Invoices;
-using Domain.Invoices.Enums;
+﻿using Domain.Invoices.Enums;
 using Domain.Invoices.Events;
 using Domain.Invoices.ValueObjects;
 using Domain.SharedKernel;
 
-public class Invoice : AggregateRoot<InvoiceId>
+namespace Domain.Invoices;
+
+/// <summary>
+/// Invoice aggregate root with a small lifecycle:
+/// <code>
+/// Draft --Issue--> Issued --Pay--> Paid
+///   |                 |
+///   +--Cancel---------+--> Cancelled
+/// </code>
+/// Items can only be added while the invoice is a draft. The total is always
+/// derived from the line totals (price x quantity), never stored separately.
+/// </summary>
+public sealed class Invoice : AggregateRoot<InvoiceId>
 {
     private readonly List<InvoiceItem> _items = new();
 
     public IReadOnlyCollection<InvoiceItem> Items => _items.AsReadOnly();
 
-    public decimal TotalPrice => _items.Sum(x => x.Price);
+    public decimal TotalPrice => _items.Sum(item => item.LineTotal);
 
     public InvoiceStatus Status { get; private set; }
 
-    private Invoice() { }
+    private Invoice() { } // EF Core
 
-    private Invoice(InvoiceId id)
+    private Invoice(InvoiceId id) : base(id)
     {
-        Id = id;
         Status = InvoiceStatus.Draft;
+        CreatedAt = DateTime.UtcNow;
     }
 
     public static Result<Invoice> Create()
     {
         var invoice = new Invoice(InvoiceId.New());
 
-        invoice.AddDomainEvent(new InvoiceCreatedEvent(invoice.Id,invoice.TotalPrice));
+        invoice.AddDomainEvent(new InvoiceCreatedEvent(invoice.Id, invoice.TotalPrice));
 
         return Result<Invoice>.Success(invoice);
     }
 
-    // ------------------------
-    // Behavior
-    // ------------------------
+    // ──────────────────────────── Behaviour ────────────────────────────
 
     public Result AddItem(string description, decimal price, int quantity)
     {
         if (Status != InvoiceStatus.Draft)
-            return Result.Failure(new Error("Invoice.Paid", "Cannot add items unless invoice is draft"));
+            return Result.Failure(InvoiceErrors.NotDraft);
 
-        if (price <= 0)
-            return Result.Failure(new Error("Invoice.Paid", "Price must be positive"));
+        var itemResult = InvoiceItem.Create(description, price, quantity);
+        if (itemResult.IsFailure)
+            return Result.Failure(itemResult.Error);
 
-        if (quantity <= 0)
-            return Result.Failure(new Error("Invoice.Paid", "Quantity must be positive"));
-
-        var item = new InvoiceItem(description, price, quantity);
-
-        _items.Add(item);
+        _items.Add(itemResult.Value);
+        Touch();
 
         return Result.Success();
     }
@@ -56,12 +62,15 @@ public class Invoice : AggregateRoot<InvoiceId>
     public Result Issue()
     {
         if (Status != InvoiceStatus.Draft)
-            return Result.Failure(InvoiceErrors.NotDraft);
+            return Result.Failure(Status == InvoiceStatus.Paid
+                ? InvoiceErrors.Paid
+                : InvoiceErrors.NotDraft);
 
-        if (!_items.Any())
+        if (_items.Count == 0)
             return Result.Failure(InvoiceErrors.Empty);
 
         Status = InvoiceStatus.Issued;
+        Touch();
 
         AddDomainEvent(new InvoiceIssuedEvent(Id, TotalPrice));
 
@@ -70,10 +79,14 @@ public class Invoice : AggregateRoot<InvoiceId>
 
     public Result Pay()
     {
+        if (Status == InvoiceStatus.Paid)
+            return Result.Failure(InvoiceErrors.Paid);
+
         if (Status != InvoiceStatus.Issued)
             return Result.Failure(InvoiceErrors.NotIssued);
 
         Status = InvoiceStatus.Paid;
+        Touch();
 
         AddDomainEvent(new InvoicePaidEvent(Id));
 
@@ -83,12 +96,20 @@ public class Invoice : AggregateRoot<InvoiceId>
     public Result Cancel()
     {
         if (Status == InvoiceStatus.Paid)
-            return Result.Failure(new Error("Invoice.Paid","Cannot cancel a paid invoice"));
+            return Result.Failure(InvoiceErrors.Paid);
+
+        if (Status == InvoiceStatus.Cancelled)
+            return Result.Failure(InvoiceErrors.AlreadyCancelled);
 
         Status = InvoiceStatus.Cancelled;
+        Touch();
 
         AddDomainEvent(new InvoiceCancelledEvent(Id));
 
         return Result.Success();
     }
+
+    // ──────────────────────────── Helpers ─────────────────────────────
+
+    private void Touch() => UpdatedAt = DateTime.UtcNow;
 }
