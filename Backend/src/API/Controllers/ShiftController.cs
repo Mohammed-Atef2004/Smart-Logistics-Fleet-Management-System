@@ -1,4 +1,4 @@
-﻿using Application.Features.Shift.Commands.AbortShift;
+using Application.Features.Shift.Commands.AbortShift;
 using Application.Features.Shift.Commands.CancelShift;
 using Application.Features.Shift.Commands.CompleteShift;
 using Application.Features.Shift.Commands.Create;
@@ -10,7 +10,7 @@ using Domain.Shifts.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 /// <summary>
 /// Shift endpoints. The id always comes from the route and is injected into

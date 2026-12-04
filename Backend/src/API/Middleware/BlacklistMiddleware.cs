@@ -1,9 +1,9 @@
-﻿using API.Errors;
+using API.Errors;
 using Application.Common.Interfaces;
 using Domain.SharedKernel;
 using System.IdentityModel.Tokens.Jwt;
 
-namespace WebApi.Middlewares;
+namespace API.Middlewares;
 
 public sealed class BlacklistMiddleware
 {

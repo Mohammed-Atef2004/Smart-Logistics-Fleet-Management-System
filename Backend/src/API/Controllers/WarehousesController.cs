@@ -1,4 +1,4 @@
-﻿using Application.Warehouses.AddStorageLocation;
+using Application.Warehouses.AddStorageLocation;
 using Application.Warehouses.AssignItemToLocation;
 using Application.Warehouses.CreateWarehouse;
 using Application.Warehouses.DeactivateWarehouse;
@@ -12,7 +12,7 @@ using Domain.Warehouse.ValueObjects;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers
+namespace API.Controllers
 {
     [Route("api/warehouses")]
     public sealed class WarehousesController : ApiController
@@ -57,7 +57,7 @@ namespace WebApi.Controllers
                 : Ok(result.Value);
         }
 
-        // ──────────────────────────── Commands ───────────────────────────
+        // ---------------------------- Commands ---------------------------
 
         /// <summary>Create a new warehouse</summary>
         [HttpPost]
@@ -201,7 +201,7 @@ namespace WebApi.Controllers
         }
     }
 
-    // ──────────────────────────── Request Bodies ──────────────────────────
+    // ---------------------------- Request Bodies --------------------------
 
     public sealed record AddStorageLocationRequest(string Name, int MaxSlots);
     public sealed record UpdateAddressRequest(string Street, string City, string Country, string ZipCode);

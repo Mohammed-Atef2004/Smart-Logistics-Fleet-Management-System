@@ -1,4 +1,4 @@
-﻿using Application.Inventory.AddStock;
+using Application.Inventory.AddStock;
 using Application.Inventory.AdjustReorderThreshold;
 using Application.Inventory.CreateInventoryItem;
 using Application.Inventory.DeactivateInventoryItem;
@@ -12,14 +12,14 @@ using Domain.SharedKernel;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers
+namespace API.Controllers
 {
     [Route("api/inventory")]
     public sealed class InventoryController : ApiController
     {
         public InventoryController(ISender sender) : base(sender) { }
 
-        // ──────────────────────────── Queries ────────────────────────────
+        // ---------------------------- Queries ----------------------------
 
         /// <summary>Get all inventory items</summary>
         [HttpGet]
@@ -58,7 +58,7 @@ namespace WebApi.Controllers
                 : Ok(result.Value);
         }
 
-        // ──────────────────────────── Commands ───────────────────────────
+        // ---------------------------- Commands ---------------------------
 
         /// <summary>Create a new inventory item</summary>
         [HttpPost]
@@ -196,7 +196,7 @@ namespace WebApi.Controllers
         }
     }
 
-    // ──────────────────────────── Request Bodies ──────────────────────────
+    // ---------------------------- Request Bodies --------------------------
 
     public sealed record StockUnitsRequest(int Units);
     public sealed record AdjustReorderThresholdRequest(int NewThreshold);

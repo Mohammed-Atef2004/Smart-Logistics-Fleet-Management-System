@@ -1,4 +1,4 @@
-﻿using Application.Features.Driver.Commands.AssignShift;
+using Application.Features.Driver.Commands.AssignShift;
 using Application.Features.Driver.Commands.ClearShift;
 using Application.Features.Driver.Commands.HireDriver;
 using Application.Features.Driver.Commands.Reactivate;
@@ -13,11 +13,11 @@ using Domain.Drivers.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 /// <summary>
 /// Driver endpoints. The id always comes from the route and is injected
-/// into the command — the old actions bound the whole command from the
+/// into the command � the old actions bound the whole command from the
 /// body while ignoring the route id, so a caller could update a driver
 /// other than the one in the URL.
 /// </summary>

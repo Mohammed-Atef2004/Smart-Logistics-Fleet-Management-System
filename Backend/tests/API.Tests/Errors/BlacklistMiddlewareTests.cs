@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Http;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.Json;
-using WebApi.Middlewares;
+using API.Middlewares;
 
 namespace API.Tests.Errors;
 

@@ -15,7 +15,7 @@ using Domain.Shipments.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 /// <summary>
 /// Shipment endpoints. The shipment id always comes from the route and is

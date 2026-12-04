@@ -1,4 +1,4 @@
-﻿using Application.Features.Payments;
+using Application.Features.Payments;
 using Application.Features.Payments.Queries;
 using Application.Payments.Commands.ProcessPayment;
 using Application.Payments.Commands.RefundPayment;
@@ -6,7 +6,7 @@ using Domain.SharedKernel;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 [ApiController]
 [Route("api/payments")]

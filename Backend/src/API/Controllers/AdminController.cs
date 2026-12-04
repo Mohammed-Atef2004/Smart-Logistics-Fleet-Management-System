@@ -1,4 +1,4 @@
-﻿using API.Errors;
+using API.Errors;
 using Application.Features.Users.Commands.Admin.ChangeRole;
 using Application.Features.Users.Commands.Admin.Deactivate;
 using Application.Features.Users.Commands.Admin.Delete;
@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 [ApiController]
 [Route("api/admin/users")]
@@ -25,7 +25,7 @@ public sealed class AdminController : ControllerBase
      Guid.Parse(User.FindFirstValue("domain_user_id")
      ?? throw new UnauthorizedAccessException("User ID not found in claims"));
 
-    // ─── PUT api/admin/users/{userId}/role ────────────────────────────────────
+    // --- PUT api/admin/users/{userId}/role ------------------------------------
 
     [HttpPut("{userId:guid}/role")]
     public async Task<IActionResult> ChangeRole(
@@ -41,7 +41,7 @@ public sealed class AdminController : ControllerBase
             : this.ToProblemResult(result.Error);
     }
 
-    // ─── POST api/admin/users/{userId}/deactivate ─────────────────────────────
+    // --- POST api/admin/users/{userId}/deactivate -----------------------------
 
     [HttpPost("{userId:guid}/deactivate")]
     public async Task<IActionResult> DeactivateUser(
@@ -57,7 +57,7 @@ public sealed class AdminController : ControllerBase
             : this.ToProblemResult(result.Error);
     }
 
-    // ─── POST api/admin/users/{userId}/reactivate ─────────────────────────────
+    // --- POST api/admin/users/{userId}/reactivate -----------------------------
 
     [HttpPost("{userId:guid}/reactivate")]
     public async Task<IActionResult> ReactivateUser(Guid userId, CancellationToken ct)
@@ -70,7 +70,7 @@ public sealed class AdminController : ControllerBase
             : this.ToProblemResult(result.Error);
     }
 
-    // ─── DELETE api/admin/users/{userId} ──────────────────────────────────────
+    // --- DELETE api/admin/users/{userId} --------------------------------------
 
     [HttpDelete("{userId:guid}")]
     public async Task<IActionResult> DeleteUser(
@@ -86,7 +86,7 @@ public sealed class AdminController : ControllerBase
             : this.ToProblemResult(result.Error);
     }
 
-    // ─── POST api/admin/users/{userId}/unlock ─────────────────────────────────
+    // --- POST api/admin/users/{userId}/unlock ---------------------------------
 
     [HttpPost("{userId:guid}/unlock")]
     public async Task<IActionResult> UnlockAccount(Guid userId, CancellationToken ct)
@@ -100,7 +100,7 @@ public sealed class AdminController : ControllerBase
     }
 }
 
-// ─── Request DTOs ─────────────────────────────────────────────────────────────
+// --- Request DTOs -------------------------------------------------------------
 
 public sealed record ChangeRoleRequest(UserRole NewRole);
 public sealed record DeactivateRequest(string Reason);

@@ -38,7 +38,7 @@ public class LayerDependencyTests
             .HaveDependencyOnAny(
                 "Application",
                 "Infrastructure",
-                "WebApi",
+                "API",
                 "Microsoft.EntityFrameworkCore",
                 "Microsoft.AspNetCore",
                 "AutoMapper")
@@ -54,7 +54,7 @@ public class LayerDependencyTests
             .ShouldNot()
             .HaveDependencyOnAny(
                 "Infrastructure",
-                "WebApi")
+                "API")
             .GetResult();
 
         Assert.True(result.IsSuccessful, BuildFailureMessage("Application", result));
@@ -65,10 +65,26 @@ public class LayerDependencyTests
     {
         var result = Types.InAssembly(InfrastructureAssembly)
             .ShouldNot()
-            .HaveDependencyOnAny("WebApi")
+            .HaveDependencyOnAny("API")
             .GetResult();
 
         Assert.True(result.IsSuccessful, BuildFailureMessage("Infrastructure", result));
+    }
+
+    [Fact]
+    public void Api_Controllers_Should_Live_In_One_Namespace()
+    {
+        // The project used to mix "WebApi.Controllers" and "API.Controllers",
+        // which made using-directives depend on which file a type happened to
+        // live in. One namespace is the convention now.
+        var result = Types.InAssembly(ApiAssembly)
+            .That()
+            .Inherit(typeof(Microsoft.AspNetCore.Mvc.ControllerBase))
+            .Should()
+            .ResideInNamespace("API.Controllers")
+            .GetResult();
+
+        Assert.True(result.IsSuccessful, BuildFailureMessage("API controllers", result));
     }
 
     [Fact]

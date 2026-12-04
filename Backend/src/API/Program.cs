@@ -1,4 +1,4 @@
-﻿using API.Errors;
+using API.Errors;
 using API.Exceptions;
 using Application.Common.Interfaces;
 using Application;
@@ -12,7 +12,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
-using WebApi.Middlewares;
+using API.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace API
@@ -25,9 +25,9 @@ namespace API
 
             var builder = WebApplication.CreateBuilder(args);
 
-            // Configuration precedence is the framework default: appsettings →
-            // appsettings.{Environment} → user secrets (Development only, using
-            // the UserSecretsId in API.csproj) → environment variables →
+            // Configuration precedence is the framework default: appsettings ?
+            // appsettings.{Environment} ? user secrets (Development only, using
+            // the UserSecretsId in API.csproj) ? environment variables ?
             // command line. Production must supply Jwt__SecretKey and friends
             // as environment variables; never call AddUserSecrets() here, as
             // that would let a local secrets file override real env vars.

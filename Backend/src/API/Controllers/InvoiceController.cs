@@ -1,4 +1,4 @@
-﻿using Application.Features.Invoices.Commands.AddItem;
+using Application.Features.Invoices.Commands.AddItem;
 using Application.Features.Invoices.Commands.Cancel;
 using Application.Features.Invoices.Commands.Create;
 using Application.Features.Invoices.Commands.Issue;
@@ -10,7 +10,7 @@ using Domain.SharedKernel;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 /// <summary>
 /// Invoice endpoints. The invoice id always comes from the route and is
