@@ -58,7 +58,51 @@ namespace Infrastructure.Persistence.Data
             // Apply all configurations automatically
             modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 
-            
+            ApplyOptimisticConcurrencyTokens(modelBuilder);
+        }
+
+        /// <summary>
+        /// Maps the inherited <see cref="Entity{TId}.RowVersion"/> as a real
+        /// database-generated rowversion token for every aggregate/entity table.
+        ///
+        /// Owned entity types (for example <c>MaintenanceSchedule</c>, which is
+        /// persisted through <c>Vehicle</c>) share their owner's rowversion, so
+        /// the inherited property is ignored there instead of duplicating a
+        /// column that nobody reads.
+        /// </summary>
+        private static void ApplyOptimisticConcurrencyTokens(ModelBuilder modelBuilder)
+        {
+            const string propertyName = nameof(Entity<object>.RowVersion);
+
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                if (!IsEntityType(entityType.ClrType))
+                    continue;
+
+                // Owned types are configured through their owner; mapping a
+                // rowversion here would require a non-owned builder. The owner
+                // ignores the inherited property explicitly.
+                if (entityType.IsOwned())
+                    continue;
+
+                modelBuilder.Entity(entityType.ClrType)
+                    .Property(propertyName)
+                    .IsRowVersion();
+            }
+        }
+
+        private static bool IsEntityType(Type clrType)
+        {
+            for (var current = clrType; current is not null; current = current.BaseType)
+            {
+                if (current.IsGenericType &&
+                    current.GetGenericTypeDefinition() == typeof(Entity<>))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

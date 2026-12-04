@@ -79,6 +79,11 @@ public sealed class VehicleConfiguration : IEntityTypeConfiguration<Vehicle>
             ms.HasKey(m => m.Id);
             ms.Property(m => m.Id).ValueGeneratedNever();
 
+            // MaintenanceSchedule inherits Entity<Guid>, but as an owned type it
+            // must not map its own rowversion column — the Vehicle rowversion
+            // protects the aggregate as a whole.
+            ms.Ignore(m => m.RowVersion);
+
             ms.OwnsOne(m => m.Description, d =>
             {
                 d.Property(x => x.Value)
