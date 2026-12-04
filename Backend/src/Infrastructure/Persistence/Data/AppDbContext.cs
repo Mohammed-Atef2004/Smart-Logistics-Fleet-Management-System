@@ -11,6 +11,7 @@ using Domain.Vehicles;
 using Domain.Warehouse;
 using Infrastructure.Identity;
 using Infrastructure.Persistence.Entities;
+using Infrastructure.Persistence.Outbox;
 using Microsoft.AspNetCore.Authorization.Infrastructure;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -45,6 +46,7 @@ namespace Infrastructure.Persistence.Data
         // (DbSet<ApplicationUser>).
         public DbSet<User> DomainUsers { get; set; }
         public DbSet<Invoice> Invoices { get; set; }
+        public DbSet<OutboxMessage> OutboxMessages { get; set; }
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }

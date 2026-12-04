@@ -10,8 +10,10 @@ namespace Domain.SharedKernel
 
     public abstract record DomainEvent:INotification
     {
-        public Guid Id { get; } = Guid.NewGuid();
-        public DateTime OccurredOnUtc { get; } = DateTime.UtcNow;
+        // init (not get-only) so the outbox serializer can restore the original
+        // identity/timestamp when the event is replayed by the background worker.
+        public Guid Id { get; init; } = Guid.NewGuid();
+        public DateTime OccurredOnUtc { get; init; } = DateTime.UtcNow;
     }
 
 
