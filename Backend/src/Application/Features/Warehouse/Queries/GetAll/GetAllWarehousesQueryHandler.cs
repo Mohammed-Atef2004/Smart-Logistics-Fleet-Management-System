@@ -4,17 +4,19 @@ using Microsoft.EntityFrameworkCore;
 namespace Application.Warehouses.GetAllWarehouses
 {
     public sealed class GetAllWarehousesQueryHandler
-        : IRequestHandler<GetAllWarehousesQuery, Result<IReadOnlyList<GetAllWarehousesResponse>>>
+        : IRequestHandler<GetAllWarehousesQuery, Result<PagedResult<GetAllWarehousesResponse>>>
     {
         private readonly IWarehouseRepository _readRepository;
 
         public GetAllWarehousesQueryHandler(IWarehouseRepository readRepository)
             => _readRepository = readRepository;
 
-        public async Task<Result<IReadOnlyList<GetAllWarehousesResponse>>> Handle(
+        public async Task<Result<PagedResult<GetAllWarehousesResponse>>> Handle(
             GetAllWarehousesQuery query,
             CancellationToken cancellationToken)
         {
+            var page = PaginationRequest.Create(query.PageNumber, query.PageSize);
+
             var warehousesQuery = _readRepository.EntityQuery;
 
             // activeOnly=false must return every warehouse, not only the
@@ -22,8 +24,13 @@ namespace Application.Warehouses.GetAllWarehouses
             if (query.ActiveOnly)
                 warehousesQuery = warehousesQuery.Where(w => w.IsActive);
 
+            warehousesQuery = warehousesQuery.OrderBy(w => w.Name);
+
+            var totalCount = await warehousesQuery.CountAsync(cancellationToken);
+
             var warehouses = await warehousesQuery
-                .OrderBy(w => w.Name)
+                .Skip(page.Skip)
+                .Take(page.PageSize)
                 .ToListAsync(cancellationToken);
 
             var response = warehouses
@@ -36,7 +43,12 @@ namespace Application.Warehouses.GetAllWarehouses
                     w.StorageLocations.Count))
                 .ToList();
 
-            return Result<IReadOnlyList<GetAllWarehousesResponse>>.Success(response);
+            return Result<PagedResult<GetAllWarehousesResponse>>.Success(
+                new PagedResult<GetAllWarehousesResponse>(
+                    response,
+                    page.PageNumber,
+                    page.PageSize,
+                    totalCount));
         }
     }
 }

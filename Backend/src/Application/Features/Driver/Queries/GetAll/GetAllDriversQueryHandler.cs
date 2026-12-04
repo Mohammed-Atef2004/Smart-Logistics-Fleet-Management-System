@@ -4,7 +4,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Driver.Queries.GetAll;
 
-public sealed class GetAllDriversQueryHandler : IRequestHandler<GetAllDriversQuery, Result<List<DriverDto>>>
+public sealed class GetAllDriversQueryHandler
+    : IRequestHandler<GetAllDriversQuery, Result<PagedResult<DriverDto>>>
 {
     private readonly IDriverRepository _driverRepository;
     private readonly IMapper _mapper;
@@ -15,15 +16,26 @@ public sealed class GetAllDriversQueryHandler : IRequestHandler<GetAllDriversQue
         _mapper = mapper;
     }
 
-    public async Task<Result<List<DriverDto>>> Handle(GetAllDriversQuery request, CancellationToken cancellationToken)
+    public async Task<Result<PagedResult<DriverDto>>> Handle(
+        GetAllDriversQuery request,
+        CancellationToken cancellationToken)
     {
-        // Materialize asynchronously; the old code passed an IQueryable to
-        // AutoMapper, which enumerated it synchronously inside the request.
-        var drivers = await _driverRepository.EntityQuery
-            .AsNoTracking()
-            .OrderBy(d => d.FullName)
+        var page = PaginationRequest.Create(request.PageNumber, request.PageSize);
+
+        var query = _driverRepository.EntityQuery
+            .OrderBy(d => d.FullName);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var drivers = await query
+            .Skip(page.Skip)
+            .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
-        return Result<List<DriverDto>>.Success(_mapper.Map<List<DriverDto>>(drivers));
+        return Result<PagedResult<DriverDto>>.Success(new PagedResult<DriverDto>(
+            _mapper.Map<List<DriverDto>>(drivers),
+            page.PageNumber,
+            page.PageSize,
+            totalCount));
     }
 }

@@ -16,7 +16,7 @@ public sealed class FakeShipmentRepository : IShipmentRepository
     /// <summary>Shipments passed to <see cref="AddAsync"/> by the code under test.</summary>
     public List<Shipment> Added { get; } = [];
 
-    public IQueryable<Shipment> EntityQuery => _shipments.Values.AsQueryable();
+    public IQueryable<Shipment> EntityQuery => _shipments.Values.AsAsyncQueryable();
 
     public FakeShipmentRepository(params Shipment[] seed)
     {

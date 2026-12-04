@@ -29,9 +29,12 @@ public sealed class ShiftsController : ApiController
     public async Task<IActionResult> GetAll(
         [FromQuery] Guid? driverId,
         [FromQuery] ShiftStatus? status,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20)
     {
-        var result = await _sender.Send(new GetAllShiftsQuery(driverId, status), ct);
+        var result = await _sender.Send(
+            new GetAllShiftsQuery(driverId, status, pageNumber, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 

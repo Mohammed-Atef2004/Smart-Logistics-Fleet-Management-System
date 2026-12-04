@@ -5,11 +5,14 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Claims.Queries.GetClaimsByStatus;
 
-public record GetClaimsByStatusQuery(ClaimStatus Status)
-    : IRequest<Result<IReadOnlyList<ClaimSummaryDto>>>;
+public record GetClaimsByStatusQuery(
+    ClaimStatus Status,
+    int PageNumber = 1,
+    int PageSize = 20)
+    : IRequest<Result<PagedResult<ClaimSummaryDto>>>;
 
 public sealed class GetClaimsByStatusQueryHandler
-    : IRequestHandler<GetClaimsByStatusQuery, Result<IReadOnlyList<ClaimSummaryDto>>>
+    : IRequestHandler<GetClaimsByStatusQuery, Result<PagedResult<ClaimSummaryDto>>>
 {
     private readonly IClaimRepository _claimRepository;
 
@@ -18,13 +21,21 @@ public sealed class GetClaimsByStatusQueryHandler
         _claimRepository = claimRepository;
     }
 
-    public async Task<Result<IReadOnlyList<ClaimSummaryDto>>> Handle(
+    public async Task<Result<PagedResult<ClaimSummaryDto>>> Handle(
         GetClaimsByStatusQuery request,
         CancellationToken cancellationToken)
     {
-        var claims = await _claimRepository.EntityQuery
+        var page = PaginationRequest.Create(request.PageNumber, request.PageSize);
+
+        var query = _claimRepository.EntityQuery
             .Where(x => x.Status == request.Status)
-            .OrderBy(c => c.SubmittedAt)
+            .OrderBy(c => c.SubmittedAt);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var claims = await query
+            .Skip(page.Skip)
+            .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
         var response = claims
@@ -39,6 +50,11 @@ public sealed class GetClaimsByStatusQueryHandler
                 c.SubmittedAt))
             .ToList();
 
-        return Result<IReadOnlyList<ClaimSummaryDto>>.Success(response);
+        return Result<PagedResult<ClaimSummaryDto>>.Success(
+            new PagedResult<ClaimSummaryDto>(
+                response,
+                page.PageNumber,
+                page.PageSize,
+                totalCount));
     }
 }

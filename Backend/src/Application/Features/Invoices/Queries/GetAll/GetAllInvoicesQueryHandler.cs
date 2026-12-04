@@ -4,19 +4,27 @@ using Microsoft.EntityFrameworkCore;
 namespace Application.Features.Invoices.Queries.GetAll
 {
     public sealed class GetAllInvoicesQueryHandler
-        : IRequestHandler<GetAllInvoicesQuery, Result<IReadOnlyList<InvoiceSummaryResponse>>>
+        : IRequestHandler<GetAllInvoicesQuery, Result<PagedResult<InvoiceSummaryResponse>>>
     {
         private readonly IInvoiceRepository _invoiceRepository;
 
         public GetAllInvoicesQueryHandler(IInvoiceRepository invoiceRepository)
             => _invoiceRepository = invoiceRepository;
 
-        public async Task<Result<IReadOnlyList<InvoiceSummaryResponse>>> Handle(
+        public async Task<Result<PagedResult<InvoiceSummaryResponse>>> Handle(
             GetAllInvoicesQuery request,
             CancellationToken cancellationToken)
         {
-            var invoices = await _invoiceRepository.EntityQuery
-                .OrderByDescending(invoice => invoice.CreatedAt)
+            var page = PaginationRequest.Create(request.PageNumber, request.PageSize);
+
+            var query = _invoiceRepository.EntityQuery
+                .OrderByDescending(invoice => invoice.CreatedAt);
+
+            var totalCount = await query.CountAsync(cancellationToken);
+
+            var invoices = await query
+                .Skip(page.Skip)
+                .Take(page.PageSize)
                 .ToListAsync(cancellationToken);
 
             var response = invoices
@@ -27,7 +35,12 @@ namespace Application.Features.Invoices.Queries.GetAll
                     invoice.Items.Count))
                 .ToList();
 
-            return Result<IReadOnlyList<InvoiceSummaryResponse>>.Success(response);
+            return Result<PagedResult<InvoiceSummaryResponse>>.Success(
+                new PagedResult<InvoiceSummaryResponse>(
+                    response,
+                    page.PageNumber,
+                    page.PageSize,
+                    totalCount));
         }
     }
 }

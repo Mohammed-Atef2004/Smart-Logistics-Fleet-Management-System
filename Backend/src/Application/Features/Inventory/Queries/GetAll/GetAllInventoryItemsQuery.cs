@@ -1,7 +1,10 @@
 ﻿namespace Application.Inventory.GetAllInventoryItems
 {
-    // ──────────────────────────── Query ──────────────────────────────
+    // ────────────────────────── Query ──────────────────────────
 
-    public sealed record GetAllInventoryItemsQuery(bool ActiveOnly = true)
-        : IRequest<Result<IReadOnlyList<GetAllInventoryItemsResponse>>>;
+    public sealed record GetAllInventoryItemsQuery(
+        bool ActiveOnly = true,
+        int PageNumber = 1,
+        int PageSize = 20)
+        : IRequest<Result<PagedResult<GetAllInventoryItemsResponse>>>;
 }

@@ -1,19 +1,28 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { CreateShiftRequest, ShiftDto, ShiftStatus } from '../../models/api.models';
+import { CreateShiftRequest, PagedResult, ShiftDto, ShiftStatus } from '../../models/api.models';
 
 @Injectable({ providedIn: 'root' })
 export class ShiftsService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/shifts`;
 
-  getAll(driverId?: string, status?: ShiftStatus | ''): Observable<ShiftDto[]> {
-    let params = new HttpParams();
+  getAll(
+    driverId?: string,
+    status?: ShiftStatus | '',
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<ShiftDto[]> {
+    let params = new HttpParams()
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
     if (driverId) params = params.set('driverId', driverId);
     if (status !== undefined && status !== '') params = params.set('status', String(status));
-    return this.http.get<ShiftDto[]>(this.baseUrl, { params });
+    return this.http
+      .get<PagedResult<ShiftDto>>(this.baseUrl, { params })
+      .pipe(map(page => page.items));
   }
 
   getById(shiftId: string): Observable<ShiftDto> {

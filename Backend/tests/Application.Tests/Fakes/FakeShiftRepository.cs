@@ -21,7 +21,7 @@ public sealed class FakeShiftRepository : IShiftRepository
     /// <summary>Shifts passed to <see cref="AddAsync"/> by the code under test.</summary>
     public List<Shift> Added { get; } = [];
 
-    public IQueryable<Shift> EntityQuery => _shifts.Values.AsQueryable();
+    public IQueryable<Shift> EntityQuery => _shifts.Values.AsAsyncQueryable();
 
     public FakeShiftRepository(params Shift[] seed)
     {

@@ -1,8 +1,9 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
+  PagedResult,
   PaymentDetailsDto,
   PaymentListItemDto,
   ProcessPaymentRequest
@@ -13,11 +14,20 @@ export class PaymentsService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/payments`;
 
-  getHistory(invoiceId?: string, status?: string): Observable<PaymentListItemDto[]> {
-    let params = new HttpParams();
+  getHistory(
+    invoiceId?: string,
+    status?: string,
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<PaymentListItemDto[]> {
+    let params = new HttpParams()
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
     if (invoiceId) params = params.set('invoiceId', invoiceId);
     if (status) params = params.set('status', status);
-    return this.http.get<PaymentListItemDto[]>(`${this.baseUrl}/history`, { params });
+    return this.http
+      .get<PagedResult<PaymentListItemDto>>(`${this.baseUrl}/history`, { params })
+      .pipe(map(page => page.items));
   }
 
   getById(id: string): Observable<PaymentDetailsDto> {

@@ -16,7 +16,7 @@ public sealed class FakeInvoiceRepository : IInvoiceRepository
 
     public int TrackedLookups { get; private set; }
 
-    public IQueryable<Invoice> EntityQuery => _invoices.Values.AsQueryable();
+    public IQueryable<Invoice> EntityQuery => _invoices.Values.AsAsyncQueryable();
 
     public FakeInvoiceRepository(params Invoice[] seed)
     {

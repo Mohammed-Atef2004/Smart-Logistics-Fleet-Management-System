@@ -1,16 +1,21 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { DriverDto, DriverSuspensionReason, HireDriverRequest } from '../../models/api.models';
+import { DriverDto, DriverSuspensionReason, HireDriverRequest, PagedResult } from '../../models/api.models';
 
 @Injectable({ providedIn: 'root' })
 export class DriversService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/drivers`;
 
-  getAll(): Observable<DriverDto[]> {
-    return this.http.get<DriverDto[]>(this.baseUrl);
+  getAll(pageNumber = 1, pageSize = 20): Observable<DriverDto[]> {
+    const params = new HttpParams()
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    return this.http
+      .get<PagedResult<DriverDto>>(this.baseUrl, { params })
+      .pipe(map(page => page.items));
   }
 
   getById(driverId: string): Observable<DriverDto> {

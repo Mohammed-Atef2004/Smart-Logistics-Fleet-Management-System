@@ -406,9 +406,10 @@ public class ShiftHandlerTests
         var byStatus = await handler.Handle(
             new GetAllShiftsQuery(null, ShiftStatus.Planned), CancellationToken.None);
 
-        all.Value.Should().HaveCount(2);
-        byDriver.Value.Should().ContainSingle().Which.Id.Should().Be(firstShift.Id.Value);
-        byStatus.Value.Should().HaveCount(2);
+        all.Value.Items.Should().HaveCount(2);
+        all.Value.TotalCount.Should().Be(2);
+        byDriver.Value.Items.Should().ContainSingle().Which.Id.Should().Be(firstShift.Id.Value);
+        byStatus.Value.Items.Should().HaveCount(2);
     }
 
     [Fact]

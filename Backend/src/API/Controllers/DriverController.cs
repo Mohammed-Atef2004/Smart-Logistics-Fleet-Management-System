@@ -30,9 +30,12 @@ public sealed class DriversController : ApiController
     }
 
     [HttpGet]
-    public async Task<IActionResult> GetAll(CancellationToken ct)
+    public async Task<IActionResult> GetAll(
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
     {
-        var result = await _sender.Send(new GetAllDriversQuery(), ct);
+        var result = await _sender.Send(new GetAllDriversQuery(pageNumber, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 

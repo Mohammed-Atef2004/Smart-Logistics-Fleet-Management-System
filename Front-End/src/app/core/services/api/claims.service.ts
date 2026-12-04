@@ -1,21 +1,41 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { ClaimDto, ClaimStatus, ClaimSummaryDto, SubmitClaimRequest } from '../../models/api.models';
+import {
+  ClaimDto,
+  ClaimStatus,
+  ClaimSummaryDto,
+  PagedResult,
+  SubmitClaimRequest
+} from '../../models/api.models';
 
 @Injectable({ providedIn: 'root' })
 export class ClaimsService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/claims`;
 
-  getPending(): Observable<ClaimSummaryDto[]> {
-    return this.http.get<ClaimSummaryDto[]>(`${this.baseUrl}/pending`);
+  getPending(pageNumber = 1, pageSize = 20): Observable<ClaimSummaryDto[]> {
+    const params = new HttpParams()
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    return this.http
+      .get<PagedResult<ClaimSummaryDto>>(`${this.baseUrl}/pending`, { params })
+      .pipe(map(page => page.items));
   }
 
-  getByStatus(status: ClaimStatus): Observable<ClaimSummaryDto[]> {
-    const params = new HttpParams().set('status', String(status));
-    return this.http.get<ClaimSummaryDto[]>(this.baseUrl, { params });
+  getByStatus(
+    status: ClaimStatus,
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<ClaimSummaryDto[]> {
+    const params = new HttpParams()
+      .set('status', String(status))
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    return this.http
+      .get<PagedResult<ClaimSummaryDto>>(this.baseUrl, { params })
+      .pipe(map(page => page.items));
   }
 
   getById(id: string): Observable<ClaimDto> {

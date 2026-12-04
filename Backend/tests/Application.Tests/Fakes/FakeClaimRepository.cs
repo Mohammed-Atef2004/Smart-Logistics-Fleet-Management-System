@@ -18,7 +18,7 @@ public sealed class FakeClaimRepository : IClaimRepository
 
     public int TrackedLookups { get; private set; }
 
-    public IQueryable<InsuranceClaim> EntityQuery => _claims.Values.AsQueryable();
+    public IQueryable<InsuranceClaim> EntityQuery => _claims.Values.AsAsyncQueryable();
 
     public FakeClaimRepository(params InsuranceClaim[] seed)
     {

@@ -8,6 +8,7 @@ using Application.Inventory.RemoveStock;
 using Application.Inventory.UpdateProductInfo;
 using Application.Inventory.UpdateWeight;
 using Domain.Inventory.ValueObjects;
+using Domain.SharedKernel;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -22,12 +23,16 @@ namespace WebApi.Controllers
 
         /// <summary>Get all inventory items</summary>
         [HttpGet]
-        [ProducesResponseType(typeof(IReadOnlyList<GetAllInventoryItemsResponse>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(PagedResult<GetAllInventoryItemsResponse>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAll(
             [FromQuery] bool activeOnly = true,
+            [FromQuery] int pageNumber = 1,
+            [FromQuery] int pageSize = 20,
             CancellationToken cancellationToken = default)
         {
-            var result = await _sender.Send(new GetAllInventoryItemsQuery(activeOnly), cancellationToken);
+            var result = await _sender.Send(
+                new GetAllInventoryItemsQuery(activeOnly, pageNumber, pageSize),
+                cancellationToken);
 
             return result.IsFailure
                 ? HandleFailure(result)

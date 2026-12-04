@@ -6,6 +6,7 @@ using Application.Features.Invoices.Commands.Pay;
 using Application.Features.Invoices.Queries.GetAll;
 using Application.Features.Invoices.Queries.GetById;
 using Domain.Invoices.ValueObjects;
+using Domain.SharedKernel;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
@@ -25,10 +26,14 @@ public sealed class InvoiceController : ApiController
     }
 
     [HttpGet]
-    [ProducesResponseType(typeof(IReadOnlyList<InvoiceSummaryResponse>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetAll(CancellationToken cancellationToken)
+    [ProducesResponseType(typeof(PagedResult<InvoiceSummaryResponse>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetAll(
+        CancellationToken cancellationToken,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20)
     {
-        var result = await _sender.Send(new GetAllInvoicesQuery(), cancellationToken);
+        var result = await _sender.Send(
+            new GetAllInvoicesQuery(pageNumber, pageSize), cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 
