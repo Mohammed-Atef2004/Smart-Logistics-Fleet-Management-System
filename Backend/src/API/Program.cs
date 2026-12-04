@@ -113,8 +113,25 @@ namespace API
             builder.Services.AddScoped<ITokenService, TokenService>();
 
             // ==========================
-            // 4. Token Blacklist (MemoryCache)
+            // 4. Token Blacklist (distributed cache)
             // ==========================
+            // Redis when configured (survives restarts and is shared across
+            // instances); the in-process distributed memory cache otherwise so
+            // local development needs no extra infrastructure.
+            var redisConnection = builder.Configuration["Redis:ConnectionString"];
+            if (!string.IsNullOrWhiteSpace(redisConnection))
+            {
+                builder.Services.AddStackExchangeRedisCache(options =>
+                {
+                    options.Configuration = redisConnection;
+                    options.InstanceName = "slfms:";
+                });
+            }
+            else
+            {
+                builder.Services.AddDistributedMemoryCache();
+            }
+
             builder.Services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>();
 
             // ==========================

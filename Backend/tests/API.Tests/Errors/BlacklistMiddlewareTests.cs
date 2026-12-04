@@ -18,8 +18,11 @@ public class BlacklistMiddlewareTests
 {
     private sealed class FakeBlacklist : ITokenBlacklistService
     {
-        public void Revoke(string jti, DateTime tokenExpiry) { }
-        public bool IsRevoked(string jti) => jti == "revoked-jti";
+        public Task RevokeAsync(string jti, DateTime tokenExpiry, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task<bool> IsRevokedAsync(string jti, CancellationToken ct = default)
+            => Task.FromResult(jti == "revoked-jti");
     }
 
     private static string CreateToken(string jti) =>

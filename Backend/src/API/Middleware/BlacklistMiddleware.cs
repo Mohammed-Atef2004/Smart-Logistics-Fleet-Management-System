@@ -29,7 +29,8 @@ public sealed class BlacklistMiddleware
                 var jwtToken = handler.ReadJwtToken(token);
                 var jti = jwtToken.Id;
 
-                if (!string.IsNullOrEmpty(jti) && blacklist.IsRevoked(jti))
+                if (!string.IsNullOrEmpty(jti) &&
+                    await blacklist.IsRevokedAsync(jti, context.RequestAborted))
                 {
                     // Same Problem Details contract as every other error, so a
                     // client can parse revoked-token responses with the same

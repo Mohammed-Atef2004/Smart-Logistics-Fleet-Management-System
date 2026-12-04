@@ -91,8 +91,12 @@ public sealed class TokenService : ITokenService
 
     public async Task<TokenPair?> RotateRefreshTokenAsync(string refreshTokenValue, CancellationToken ct = default)
     {
+        // Refresh tokens are stored as SHA-256 digests, so look the user up by
+        // the hash of the presented token rather than the plaintext value.
+        var presentedTokenHash = RefreshTokenHasher.Hash(refreshTokenValue);
+
         var user = await _userManager.Users
-            .FirstOrDefaultAsync(u => u.RefreshToken == refreshTokenValue, ct);
+            .FirstOrDefaultAsync(u => u.RefreshToken == presentedTokenHash, ct);
 
         if (user is null || user.RefreshTokenExpiryTime <= DateTime.UtcNow)
             return null;
@@ -120,7 +124,7 @@ public sealed class TokenService : ITokenService
             Username: user.UserName!,
             Role: role);
 
-        user.RefreshToken = newTokenValue;
+        user.RefreshToken = RefreshTokenHasher.Hash(newTokenValue);
         user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(_options.RefreshTokenDays);
 
         var updateResult = await _userManager.UpdateAsync(user);

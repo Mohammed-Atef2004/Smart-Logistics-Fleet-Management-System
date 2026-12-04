@@ -55,7 +55,7 @@ public sealed class LogoutCommandHandler : IRequestHandler<LogoutCommand, Result
 
         // 1. Invalidate the access token immediately via the blacklist
         if (!string.IsNullOrEmpty(jti))
-            _blacklist.Revoke(jti, tokenExpiry);
+            await _blacklist.RevokeAsync(jti, tokenExpiry, ct);
 
         // 2. Remove the refresh token from the database
         await _tokenService.RevokeRefreshTokenAsync(identityId, ct);

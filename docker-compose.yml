@@ -23,6 +23,21 @@ services:
       retries: 12
       start_period: 40s
 
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
   api:
     build:
       context: .
@@ -32,6 +47,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=SLFM;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=True;Encrypt=False"
+      Redis__ConnectionString: "redis:6379"
       Jwt__SecretKey: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
       Jwt__Issuer: SLFMS-API
       Jwt__Audience: SLFMS-Client
@@ -39,6 +55,8 @@ services:
       Ai__Enabled: "false"
     depends_on:
       sqlserver:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     ports:
       - "5022:8080"
@@ -55,3 +73,4 @@ services:
 
 volumes:
   mssql-data:
+  redis-data:
