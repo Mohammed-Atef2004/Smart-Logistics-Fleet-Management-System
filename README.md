@@ -4,7 +4,8 @@
 ![C#](https://img.shields.io/badge/C%23-14-blue)
 ![SQL Server](https://img.shields.io/badge/SQL%20Server-2022-red)
 ![Architecture](https://img.shields.io/badge/Architecture-DDD%20%7C%20CQRS%20%7C%20Vertical%20Slice-success)
-![Tests](https://img.shields.io/badge/Tests-xUnit%20%7C%20NetArchTest-informational)
+![Tests](https://img.shields.io/badge/Tests-751%20passing-brightgreen)
+![Observability](https://img.shields.io/badge/Observability-OpenTelemetry-blueviolet)
 
 SLFMS is a large-scale backend system built with .NET 10 to explore and apply modern enterprise software architecture patterns in a realistic logistics domain.
 
@@ -16,13 +17,17 @@ The primary goal is to demonstrate practical, production-quality implementation 
 - Vertical Slice Architecture (features own their full stack)
 - CQRS with MediatR
 - Rich Domain Models (behavior-first, not anemic)
-- Domain Events collected on save and dispatched via MediatR **only after a successful database commit**
+- Domain Events written to a transactional **Outbox** and dispatched after commit with retry/back-off
 - Business Rules as first-class objects
 - Result Pattern for explicit failure modeling
 - Soft Delete & Audit Logging as cross-cutting infrastructure concerns
-- ASP.NET Core Identity with JWT, Refresh Tokens, and TOTP 2FA
-- Architecture Tests with NetArchTest (5 enforced layer rules)
+- Optimistic concurrency with SQL Server `rowversion` tokens (`409 Conflict`)
+- Cursor-friendly pagination on every list endpoint (`PagedResult<T>`)
+- ASP.NET Core Identity with JWT, hashed Refresh Tokens, and TOTP 2FA
+- Architecture Tests with NetArchTest (6 enforced rules)
 - Interceptor regression tests against a real database (SQLite in-memory)
+- OpenTelemetry traces/metrics + structured logging + health probes
+- End-to-end integration tests over the real HTTP pipeline (`WebApplicationFactory`)
 
 ---
 
@@ -52,7 +57,7 @@ The project combines Domain-Driven Design, Vertical Slice Architecture, and CQRS
 ```
 ┌─────────────────────────────────────┐
 │               API Layer             │
-│  Controllers · Middleware · Auth    │
+│  Controllers · Middlewares · Auth    │
 └──────────────────┬──────────────────┘
                    │
                    ▼
@@ -173,7 +178,7 @@ The system contains **29 business rules** across all aggregates. Aggregates prop
 
 ---
 
-### Domain Events
+### Domain Events & the Outbox
 
 Aggregates raise Domain Events on every meaningful state change. There are **77 Domain Events** across the system.
 
@@ -209,28 +214,37 @@ UserTwoFactorEnabledDomainEvent
 // ... and more
 ```
 
-Domain Events are collected by an EF Core `SaveChangesInterceptor` and published **only after the database commit succeeds** — a failed save never triggers handler side effects:
+Events are published through the **Outbox pattern**, so an event can never be
+lost between the database commit and its handlers:
+
+1. `DomainEventInterceptor` runs inside `SavingChanges`. It collects the pending
+   events from the tracked aggregates, clears them, and inserts one
+   `OutboxMessage` row per event **into the same `DbContext`**. The aggregate
+   change and its events therefore commit or roll back atomically.
+2. `OutboxProcessor` is a `BackgroundService` that polls `OutboxMessages`,
+   deserializes each payload, and publishes it through MediatR. Delivery is
+   **at-least-once**: a crash after commit leaves the row unprocessed and the
+   worker retries it, so handlers are written to be idempotent.
+3. Failures are retried with exponential back-off
+   (`RetryBaseDelaySeconds` → `RetryMaxDelaySeconds`) until `MaxRetries`, and
+   the last error is kept on the row for inspection. `ProcessedOnUtc` marks a
+   delivered event.
 
 ```csharp
+// SavingChanges — atomic enqueue, no in-process side effects
 public sealed class DomainEventInterceptor : SaveChangesInterceptor
 {
-    // SavingChanges / SavingChangesAsync:
-    //   Collect pending events from tracked aggregates, clear them from the
-    //   aggregates, and stash them per-context. No publishing here.
-    public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(...) { /* collect + clear + stash */ }
-
-    // SavedChanges / SavedChangesAsync — runs only after a successful commit:
-    //   Pop the stashed events first (so nested saves made by event handlers
-    //   get their own list), then publish via MediatR.
-    public override async ValueTask<int> SavedChangesAsync(...) { /* pop stash + publish */ }
-
-    // SaveChangesFailed / SaveChangesFailedAsync — the commit failed:
-    //   Discard the stashed events so no side effects run for a failed transaction.
-    public override Task SaveChangesFailedAsync(...) { /* discard */ }
+    // Collect events, ClearDomainEvents(), add OutboxMessage rows to the
+    // same context, then let the normal save commit everything together.
+    // SaveChangesFailed: nothing to undo, because nothing was dispatched.
 }
 ```
 
-Known limitation: if the application crashes between the commit and the dispatch, the events are lost. The **Outbox pattern** is the planned follow-up for guaranteed delivery.
+This replaces the old "publish after commit" interceptor, whose documented
+limitation was losing events if the process died between commit and dispatch.
+The configuration lives under `Outbox` in `appsettings.json` (`Enabled`,
+`BatchSize`, `PollingIntervalSeconds`, `MaxRetries`, retry delays); set
+`Outbox:Enabled=false` in tools or tests that do not want the worker running.
 
 ---
 
@@ -267,7 +281,51 @@ Repositories expose two explicit paths:
 - `EntityQuery` / `Query` is `AsNoTracking()` and is used by read-side projections
 - `GetByIdAsync` is a tracked lookup used by command handlers that mutate and save the aggregate
 
-Handlers persist through `IUnitOfWork.CompleteAsync(cancellationToken)`; there are no blocking `.Result` calls. Reads therefore never attach entities, and writes can never be lost because they were loaded through a no-tracking query.
+Handlers persist through `IUnitOfWork.CompleteAsync(cancellationToken)`; there are no blocking `.Result` calls. Reads therefore never attach entities, and writes can never be lost because they were loaded through a no-tracking query. Every repository documents which members are the no-tracking read root and why the tracked lookups exist.
+
+---
+
+### Pagination
+
+Every list endpoint returns a `PagedResult<T>` instead of a bare array, so a
+client always knows whether it received a truncated list:
+
+```json
+{
+  "items": [ ... ],
+  "pageNumber": 2,
+  "pageSize": 20,
+  "totalCount": 137,
+  "totalPages": 7,
+  "hasPreviousPage": true,
+  "hasNextPage": true
+}
+```
+
+- `PaginationRequest.Create` normalizes the input in one place: `pageNumber < 1`
+  becomes `1`, a missing/invalid `pageSize` becomes the default **20**, and any
+  value above the maximum is clamped to **100**. A client cannot ask for an
+  unbounded page and exhaust the server.
+- The query translates the page to SQL `Skip`/`Take` and runs a separate
+  `CountAsync`, so the database only materializes the requested rows.
+- Controllers expose `pageNumber` / `pageSize` as optional query parameters and
+  the response type is documented in Swagger.
+
+---
+
+### Optimistic Concurrency
+
+`Entity<TId>` carries a database-generated `byte[] RowVersion` (SQL Server
+`rowversion`), configured globally as a concurrency token for every non-owned
+entity. When two requests load and save the same aggregate, the second
+`SaveChanges` throws `DbUpdateConcurrencyException`, which the exception mapper
+turns into an RFC 9457 **`409 Conflict`** response. Clients can retry against a
+fresh read instead of silently overwriting each other's changes.
+
+`Shipment.Version` remains a separate business-level counter; the `RowVersion`
+token is purely the persistence-level guard. Owned types (for example
+`MaintenanceSchedule`) do not inherit the token, because EF maps them as part of
+the owner row.
 
 ---
 
@@ -342,6 +400,26 @@ trace; unexpected errors are logged at `Error` with the full exception and the
 `traceId`, which is also returned to the client for correlation. The Developer
 Exception Page is intentionally not used, so Development and Production share
 the same safe contract.
+
+---
+
+### Observability & Health Checks
+
+- **Tracing & metrics** — OpenTelemetry is wired for ASP.NET Core, `HttpClient`
+  and the .NET runtime. Instrumentation is always on, so every request produces
+  an activity and its ids are attached to the logs. Exporting is opt-in: set
+  `Observability:OtlpEndpoint` to an OTLP collector (Jaeger, Tempo, the
+  OpenTelemetry Collector, …) and traces/metrics ship there; with no endpoint
+  nothing leaves the process, keeping local runs and CI dependency-free.
+  Health probes are filtered out of the trace stream.
+- **Structured logging** — `Logging:UseJsonConsole` switches between a compact
+  human-readable console (local development) and one JSON object per line
+  (containers). `ActivityTrackingOptions` adds `TraceId`, `SpanId` and
+  `ParentId` to every entry, so a log line can be joined to its trace.
+- **Health probes** — `/health/live` proves the process is up;
+  `/health/ready` additionally runs `DatabaseHealthCheck`, which calls
+  `CanConnectAsync` against SQL Server. An orchestrator or load balancer can
+  therefore stop routing traffic to an instance that cannot serve it.
 
 ---
 
@@ -526,11 +604,16 @@ The document-extraction endpoint accepts base64 content (`fileName`, `contentTyp
 ### Authentication Stack
 - ASP.NET Core Identity (persistence + password hashing)
 - JWT access tokens
-- Refresh tokens (sliding expiry)
+- Refresh tokens (sliding expiry) **stored only as SHA-256 digests** — the raw token never reaches the database
 - Two-Factor Authentication — TOTP via `Otp.NET`, compatible with standard authenticator apps
 
 ### Token Revocation
-Logged-out tokens are tracked in an in-memory blacklist service until their natural expiry. The `BlacklistMiddleware` rejects blacklisted tokens on every request.
+Logged-out tokens are tracked in a distributed blacklist keyed by `jti`, with an
+absolute expiry equal to the token's own lifetime. `ITokenBlacklistService` is
+async and backed by `IDistributedCache`: **Redis** when
+`Redis:ConnectionString` is set, and the in-process distributed memory cache
+otherwise. The `BlacklistMiddleware` rejects revoked tokens on every request, so
+revocation survives a restart and works across multiple API instances.
 
 ### Authorization
 - Role-Based Authorization
@@ -554,11 +637,14 @@ Logged-out tokens are tracked in an in-memory blacklist service until their natu
 | Mapping | AutoMapper |
 | Authentication | JWT + ASP.NET Core Identity |
 | Two-Factor Auth | Otp.NET (TOTP) |
+| Caching / Blacklist | Redis (`IDistributedCache`, in-memory fallback) |
+| Background Processing | `BackgroundService` outbox dispatcher |
+| Observability | OpenTelemetry + structured console logging |
 | Email | MailKit |
-| Testing | xUnit + FluentAssertions |
+| Testing | xUnit + FluentAssertions + `WebApplicationFactory` |
 | Architecture Testing | NetArchTest |
 | Containerization | Docker + Docker Compose |
-| CI | GitHub Actions |
+| CI/CD | GitHub Actions (test/build + GHCR image publishing) |
 
 ---
 
@@ -570,10 +656,11 @@ and `Backend/tests/`, while the Angular app is in `Front-End/`.
 ```
 SLFMS/
 ├── API/
-│   ├── Controllers/          # AdminController, AuthenticationController,
-│   │                         # ShipmentController, VehicleController, ...
+│   ├── Controllers/          # AuthenticationController, ShipmentController,
+│   │                         # VehicleController, ... (one namespace)
 │   ├── Exceptions/           # GlobalExceptionHandler + IExceptionMapping
-│   └── Middleware/           # BlacklistMiddleware
+│   ├── Middlewares/          # BlacklistMiddleware
+│   └── Observability/        # OpenTelemetry wiring + DatabaseHealthCheck
 │
 ├── Application/
 │   ├── Features/
@@ -594,8 +681,9 @@ SLFMS/
 │       └── Interfaces/       # IEmailService, ITokenService, ICacheService, ...
 │
 ├── Domain/
-│   ├── SharedKernel/         # AggregateRoot<T>, Entity<T>, ValueObject,
-│   │                         # IBusinessRule, Result<T>, Error, DomainEvent
+│   ├── SharedKernel/         # AggregateRoot<T>, Entity<T> (RowVersion),
+│   │                         # ValueObject, IBusinessRule, Result<T>, Error,
+│   │                         # DomainEvent, PagedResult<T>, PaginationRequest
 │   ├── Vehicles/
 │   ├── Drivers/
 │   ├── Shifts/
@@ -610,12 +698,14 @@ SLFMS/
 ├── Infrastructure/
 │   ├── Persistence/
 │   │   ├── Configurations/   # EF Core fluent configs per aggregate
-│   │   └── Interceptors/     # DomainEventInterceptor, SoftDeleteInterceptor
+│   │   ├── Data/             # AppDbContext, concurrency-token conventions
+│   │   ├── Interceptors/     # DomainEventInterceptor, SoftDeleteInterceptor
+│   │   └── Outbox/           # OutboxMessage, serializer, OutboxProcessor
 │   ├── Repositories/         # One repository per aggregate root
 │   ├── Services/             # EmailService, TokenBlacklistService,
 │   │                         # InMemoryCacheService, MockPaymentGateway,
 │   │                         # OpenAiService
-│   └── Identity/             # ApplicationUser, IdentityService
+│   └── Identity/             # ApplicationUser, IdentityService, RefreshTokenHasher
 │
 ├── Domain.Tests/
 │   ├── DriverTests.cs
@@ -633,13 +723,14 @@ SLFMS/
 │   └── Fakes/                         # repositories, unit of work, gateway, audit
 │
 ├── Architecture.Tests/
-│   ├── LayerDependencyTests.cs        # 5 enforced layer rules (NetArchTest)
-│   └── DomainEventInterceptorTests.cs # Post-commit event dispatch (SQLite in-memory)
+│   ├── LayerDependencyTests.cs        # 6 enforced rules (NetArchTest)
+│   └── DomainEventInterceptorTests.cs # Outbox enqueue on commit (SQLite in-memory)
 │
 └── API.Tests/
     ├── Errors/                        # unified Problem Details contract
     ├── Exceptions/                    # GlobalExceptionHandler + TestServer pipeline
-    └── Infrastructure/                # audit normalisation + DI registration guards
+    ├── Infrastructure/                # audit normalisation + DI registration guards
+    └── Integration/                   # ApiFactory + end-to-end HTTP tests
 ```
 
 ---
@@ -671,6 +762,12 @@ dotnet user-secrets set "EmailSettings:Password" "<app-password>"
 # Optional: enable AI enrichment (OpenAI). Disabled by default.
 dotnet user-secrets set "Ai:Enabled" "true"
 dotnet user-secrets set "Ai:ApiKey" "<openai-api-key>"
+
+# Optional: share the token blacklist across instances / restarts.
+dotnet user-secrets set "Redis:ConnectionString" "localhost:6379"
+
+# Optional: export traces and metrics to an OTLP collector.
+dotnet user-secrets set "Observability:OtlpEndpoint" "http://localhost:4317"
 ```
 
 Production uses environment variables instead: `Jwt__SecretKey`,
@@ -692,6 +789,24 @@ The non-secret defaults live in `API/appsettings.json`:
     "Audience": "SLFMS-Client",
     "AccessTokenMinutes": 15,
     "RefreshTokenDays": 7
+  },
+  "Redis": {
+    "ConnectionString": ""
+  },
+  "Outbox": {
+    "Enabled": true,
+    "BatchSize": 20,
+    "PollingIntervalSeconds": 5,
+    "MaxRetries": 10,
+    "RetryBaseDelaySeconds": 10,
+    "RetryMaxDelaySeconds": 3600
+  },
+  "Observability": {
+    "ServiceName": "slfms-api",
+    "OtlpEndpoint": ""
+  },
+  "Logging": {
+    "UseJsonConsole": false
   },
   "EmailSettings": {
     "Host": "smtp.gmail.com",
@@ -728,7 +843,7 @@ Swagger UI: `https://localhost:{port}/swagger`
 ### Docker
 
 The repository ships production images for both services plus a Compose stack
-that runs SQL Server, the API and the Angular frontend together.
+that runs SQL Server, Redis, the API and the Angular frontend together.
 
 ```bash
 cp .env.example .env          # then edit the two secrets
@@ -740,15 +855,24 @@ docker compose up --build
 | Frontend | http://localhost:4200 |
 | API | http://localhost:5022 |
 | SQL Server | `localhost:1433` |
+| Redis | `localhost:6379` |
 
 The API image is multi-stage (`sdk` → `aspnet`) and runs as the non-root `app`
 user. The frontend image builds the Angular bundle with Node 24 and serves it
 through nginx, which also proxies `/api` to the API container so the browser
 stays on one origin.
 
+Redis backs the token blacklist, so logout revocation is shared across
+instances and survives a restart. The API waits for both SQL Server and Redis
+health checks before starting.
+
 On startup the API applies EF Core migrations when `Database:AutoMigrate` is
 `true`. Compose enables it so a fresh SQL Server volume is initialised
 automatically; it stays `false` by default for normal `dotnet run` usage.
+
+Compose also turns on JSON console logging (`Logging__UseJsonConsole=true`).
+Set `OTLP_ENDPOINT` in `.env` to point the API at an OTLP collector; leave it
+empty to keep traces and metrics in-process.
 
 > Set `MSSQL_SA_PASSWORD` to a strong password (no semicolons) and
 > `JWT_SECRET_KEY` to at least 32 characters. Both are read from `.env`, which
@@ -756,15 +880,29 @@ automatically; it stays `false` by default for normal `dotnet run` usage.
 
 ---
 
-## Continuous Integration
+## Continuous Integration & Delivery
 
-`.github/workflows/ci.yml` runs on every push and pull request:
+### CI — `.github/workflows/ci.yml`
+
+Runs on every push and pull request:
 
 - **Backend** — restore, Release build, the full xUnit suite, and
-  `dotnet ef migrations has-pending-model-changes`.
+  `dotnet ef migrations has-pending-model-changes` (a model change without a
+  migration fails the build).
 - **Frontend** — `npm ci`, production build, and the Vitest suite.
 - **Docker** — builds both images with Buildx and GitHub Actions layer caching
   after the tests pass.
+
+### CD — `.github/workflows/cd.yml`
+
+Publishing is gated on a green CI run:
+
+- Every successful CI run on `main` builds and pushes the API and frontend
+  images to **GHCR** (`ghcr.io/<owner>/<repo>/api` and `/frontend`) with
+  `sha`, branch and `latest` tags.
+- Tags matching `v*` (for example `v1.0.0`) additionally produce semver tags.
+- The workflow checks out the exact commit CI validated, lowercases the image
+  prefix, and reuses the layer cache from the CI builds.
 
 ---
 
@@ -774,13 +912,14 @@ automatically; it stays `false` by default for normal `dotnet run` usage.
 dotnet test
 ```
 
-The suite currently contains **729 passing tests**:
+The suite currently contains **751 passing tests**:
 
-- **Domain Unit Tests** — aggregate behavior for all 10 aggregates (lifecycle transitions, invariants, value-object validation, money/currency rules, etc.)
-- **Application Handler Tests** — commands and queries exercised with in-memory repositories, a fake unit of work, a fake payment gateway, a fake audit service and a fake AI service; they assert tracked reads, NotFound, invalid input, persistence, and that AI enrichment degrades cleanly when disabled
-- **Architecture Tests** — 5 layer dependency rules enforced with NetArchTest (Domain has no Infrastructure references, handlers and aggregates are sealed, etc.)
-- **Interceptor Regression Tests** — domain events are published only after a successful commit, and a failed save (real DB constraint violation on SQLite in-memory) triggers no side effects
+- **Domain Unit Tests** (380) — aggregate behavior for all 10 aggregates (lifecycle transitions, invariants, value-object validation, money/currency rules, etc.)
+- **Application Handler Tests** (248) — commands and queries exercised with in-memory repositories, a fake unit of work, a fake payment gateway, a fake audit service and a fake AI service; they assert tracked reads, NotFound, invalid input, pagination metadata, persistence, and that AI enrichment degrades cleanly when disabled
+- **Architecture Tests** (6) — layer dependency and consistency rules enforced with NetArchTest (Domain has no Infrastructure references, handlers and aggregates are sealed, controllers share one namespace, etc.)
+- **Interceptor / Outbox Tests** (6) — events are written to the outbox in the same save, delivered after commit, retried with back-off, and a failed save produces no side effects (real DB constraint violation on SQLite in-memory)
 - **API Contract Tests** — the unified Problem Details contract over a real TestServer, plus composition-root guards (for example, every notification handler is registered exactly once)
+- **API Integration Tests** (7) — `WebApplicationFactory` boots the real pipeline against EF Core in-memory: health probes, `401` Problem Details, login → authorized profile access, refresh tokens stored as digests, paginated list metadata, page-size clamping, and outbox rows written on a real endpoint
 
 ---
 
@@ -789,21 +928,28 @@ The suite currently contains **729 passing tests**:
 ### Implemented
 
 - All 10 domain aggregates with rich behavior
-- 77 domain events dispatched **only after a successful database commit** (with regression tests)
+- 77 domain events written to a transactional outbox and dispatched after commit with retry/back-off
 - 29 business rules
 - 34 value objects
 - CQRS with 10 vertical slices
 - Six AI-assisted analytics features plus a fleet assistant, all deterministic-first with optional OpenAI enrichment
 - Full authentication stack (JWT + Refresh Tokens + TOTP 2FA + token blacklisting)
+- Refresh tokens hashed at rest (SHA-256) and a Redis-backed distributed token blacklist
+- Optimistic concurrency via SQL Server `rowversion`, mapped to `409 Conflict`
+- Pagination on every list endpoint with normalized bounds (default 20, max 100)
 - Soft delete and best-effort audit logging
-- Domain, application, architecture, interceptor and API contract tests (729 passing)
+- OpenTelemetry traces/metrics, structured logging and `/health/live` + `/health/ready` probes
+- A hosted `BackgroundService` draining the outbox
+- 751 passing tests (Domain, Application, Architecture, Outbox/interceptor, API contract and end-to-end integration)
 - Clean Domain layer (EF Core / ASP.NET / AutoMapper removed from Domain; enforced by architecture tests)
 - All projects unified on a single target framework (net10.0), packages upgraded to remove known vulnerabilities
 - Collection of known real bugs fixed (unassigned controller fields, shadowed repository context, null-dereference guards)
+- Docker images for both services and a full Docker Compose stack (SQL Server + Redis + API + frontend)
+- GitHub Actions CI (build, tests, migration check, Docker builds) and CD (GHCR publishing after a green run)
 
 ### Backend Core Hardening
 
-The core modules below were hardened without changing the monolith / Clean Architecture / DDD-CQRS structure:
+The core modules were hardened without changing the monolith / Clean Architecture / DDD-CQRS structure:
 
 - **Inventory & Warehouse** — aggregate/value-object invariants, tracked writes, uniqueness checks, handler error propagation, validator alignment
 - **Invoice** — explicit Draft → Issued → Paid / Cancelled lifecycle, `price × quantity` line totals, Draft-only edits, async `Result` handlers and a details projection
@@ -811,20 +957,20 @@ The core modules below were hardened without changing the monolith / Clean Archi
 - **Payments** — invoice-state gating before charging, validated payment methods, gateway failures persisted and returned as 502, tracked refunds, status-filtered history
 - **Audit** — DB-safe normalisation of audit rows, best-effort persistence, and a guard against duplicate notification-handler registration
 - **Cross-cutting** — no blocking `.Result` calls, `CompleteAsync` always receives the request token, read queries are no-tracking, write queries are explicitly tracked
+- **Persistence** — the read (`AsNoTracking`) vs. write (tracked `GetByIdAsync`) contract is documented per repository, and dead members that bypassed the paginated queries were removed
 
-### Planned
+The backend roadmap is complete. The items below are deliberate future work rather than gaps in the current scope.
 
-- **Outbox Pattern** — guaranteed event delivery even on crash after commit (top priority)
-- **Optimistic Concurrency** — real `rowversion` tokens on Version columns + `409 Conflict` handling
-- **Security hardening** — hash refresh tokens at rest, move the token blacklist to Redis (survives restart / multi-instance)
-- **Query side** — pagination for all list endpoints
-- **Repository/UoW cleanup** — extend the tracked-read/no-tracking contract to the remaining slices
-- **Housekeeping** — remove `bin/obj/.vs` from git tracking, fix any remaining legacy namespaces
-- Docker support
-- GitHub Actions CI/CD
-- Background processing (HostedService / message bus)
-- OpenTelemetry + structured logging
-- Integration tests
+### Future Work (out of scope for this phase)
+
+- **Rate limiting / abuse protection** — per-IP and per-account throttling on authentication endpoints
+- **Refresh-token reuse detection** — token families, multi-device sessions, and revoke-all-devices
+- **Read-model optimisation** — response caching/decorators, explicit filters and projections, and tuned indexes for the analytical queries
+- **Real payment gateway** — replace the mock gateway with a production provider and webhook handling
+- **Message broker** — MassTransit/RabbitMQ for out-of-process event consumers (the outbox already isolates the swap)
+- **Real-time updates** — SignalR/WebSocket notifications for shipment and fleet status
+- **Trip aggregate & route optimization** — first-class trips and an optimisation solver
+- **Reporting** — dashboards and scheduled report generation
 
 ---
 
