@@ -53,6 +53,10 @@ services:
       Jwt__Audience: SLFMS-Client
       Database__AutoMigrate: "true"
       Ai__Enabled: "false"
+      # One JSON object per line, with trace/span ids, so a log shipper can
+      # parse it. Set OTLP_ENDPOINT to a collector to export traces/metrics.
+      Logging__UseJsonConsole: "true"
+      Observability__OtlpEndpoint: ${OTLP_ENDPOINT:-}
     depends_on:
       sqlserver:
         condition: service_healthy
