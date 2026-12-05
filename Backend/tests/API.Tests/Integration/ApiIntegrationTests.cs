@@ -1,0 +1,157 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using FluentAssertions;
+using Infrastructure.Identity;
+using Infrastructure.Persistence.Data;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace API.Tests.Integration;
+
+/// <summary>
+/// End-to-end tests that exercise the real HTTP pipeline. They cover the
+/// cross-cutting pieces the unit tests cannot: routing, the Problem Details
+/// contract, JWT authentication, the outbox interceptor and pagination.
+/// </summary>
+public class ApiIntegrationTests
+{
+    [Fact]
+    public async Task Liveness_probe_is_public()
+    {
+        await using var factory = new ApiFactory();
+
+        var response = await factory.CreateClient().GetAsync("/health/live");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Protected_endpoint_rejects_a_missing_token_with_problem_details()
+    {
+        await using var factory = new ApiFactory();
+
+        var response = await factory.CreateClient().GetAsync("/api/profile");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        response.Content.Headers.ContentType!.MediaType.Should().Be("application/problem+json");
+    }
+
+    [Fact]
+    public async Task Login_token_authorizes_the_profile_endpoint()
+    {
+        await using var factory = new ApiFactory();
+        var login = await factory.LoginAsync();
+
+        var response = await login.Client.GetAsync("/api/profile");
+
+        response.StatusCode.Should().Be(
+            HttpStatusCode.OK,
+            $"body={await response.Content.ReadAsStringAsync()} " +
+            $"www={string.Join(",", response.Headers.WwwAuthenticate)}");
+
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        payload.RootElement.GetProperty("email").GetString().Should().Be(ApiFactory.AdminEmail);
+    }
+
+    [Fact]
+    public async Task Refresh_token_is_persisted_as_a_digest()
+    {
+        await using var factory = new ApiFactory();
+        var login = await factory.LoginAsync();
+
+        using var scope = factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var identity = await users.FindByEmailAsync(ApiFactory.AdminEmail);
+
+        identity.Should().NotBeNull();
+        identity!.RefreshToken.Should().NotBeNullOrWhiteSpace();
+        identity.RefreshToken.Should().NotBe(login.RefreshToken);
+        identity.RefreshToken.Should().Be(
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(login.RefreshToken))));
+    }
+
+    [Fact]
+    public async Task Shipment_list_returns_one_page_plus_metadata()
+    {
+        await using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+
+        for (var index = 0; index < 5; index++)
+            await CreateShipmentAsync(client, $"TRK-PAGE-{index:000}");
+
+        var response = await client.GetAsync("/api/shipments?pageNumber=2&pageSize=2");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = payload.RootElement;
+
+        root.GetProperty("items").GetArrayLength().Should().Be(2);
+        root.GetProperty("pageNumber").GetInt32().Should().Be(2);
+        root.GetProperty("pageSize").GetInt32().Should().Be(2);
+        root.GetProperty("totalCount").GetInt32().Should().Be(5);
+        root.GetProperty("totalPages").GetInt32().Should().Be(3);
+        root.GetProperty("hasPreviousPage").GetBoolean().Should().BeTrue();
+        root.GetProperty("hasNextPage").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Page_size_is_clamped_to_the_server_maximum()
+    {
+        await using var factory = new ApiFactory();
+
+        var response = await factory.CreateClient()
+            .GetAsync("/api/shipments?pageNumber=1&pageSize=1000");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        payload.RootElement.GetProperty("pageSize").GetInt32().Should().Be(100);
+    }
+
+    [Fact]
+    public async Task Creating_a_shipment_persists_its_domain_event_in_the_outbox()
+    {
+        await using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+
+        await CreateShipmentAsync(client, "TRK-OUTBOX-1");
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var messages = await db.OutboxMessages.ToListAsync();
+        messages.Should().NotBeEmpty();
+        messages.Should().OnlyContain(message => message.ProcessedOnUtc == null);
+        messages.Should().Contain(message => message.Type.Contains("Shipment"));
+    }
+
+    private static async Task<Guid> CreateShipmentAsync(HttpClient client, string trackingNumber)
+    {
+        var response = await client.PostAsJsonAsync("/api/shipments", new
+        {
+            senderId = "sender-1",
+            street = "1 Test Street",
+            city = "Cairo",
+            state = "Cairo",
+            zipCode = "11511",
+            country = "Egypt",
+            apartmentUnit = (string?)null,
+            trackingNumber,
+            priority = 0,
+            recipientName = "Recipient",
+            recipientPhone = "+201000000000",
+            specialInstructions = (string?)null,
+        });
+
+        response.StatusCode.Should().Be(
+            HttpStatusCode.Created,
+            await response.Content.ReadAsStringAsync());
+
+        return await response.Content.ReadFromJsonAsync<Guid>();
+    }
+}
