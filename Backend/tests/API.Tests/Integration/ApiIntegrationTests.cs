@@ -41,6 +41,55 @@ public class ApiIntegrationTests
     }
 
     [Fact]
+    public async Task Business_endpoints_require_authentication_by_default()
+    {
+        await using var factory = new ApiFactory();
+
+        // No [Authorize] on ShipmentsController: the fallback policy must
+        // protect it anyway.
+        var response = await factory.CreateClient().GetAsync("/api/shipments");
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Readiness_probe_stays_public_and_reports_healthy()
+    {
+        await using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+
+        // Touch the host so the in-memory database is created, then probe.
+        await factory.LoginAsync();
+
+        var response = await client.GetAsync("/health/ready");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Authentication_endpoint_is_rate_limited_per_client()
+    {
+        await using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+
+        // ApiFactory pins the login policy to 10 requests per 60 seconds.
+        var responses = new List<HttpResponseMessage>();
+        for (var attempt = 0; attempt < 11; attempt++)
+        {
+            responses.Add(await client.PostAsJsonAsync("/api/authentication/login", new
+            {
+                email = "rate-limit@slfms.test",
+                password = "WrongPassword!1",
+            }));
+        }
+
+        var throttled = responses[^1];
+        throttled.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        throttled.Content.Headers.ContentType!.MediaType
+            .Should().Be("application/problem+json");
+    }
+
+    [Fact]
     public async Task Login_token_authorizes_the_profile_endpoint()
     {
         await using var factory = new ApiFactory();
@@ -78,7 +127,8 @@ public class ApiIntegrationTests
     public async Task Shipment_list_returns_one_page_plus_metadata()
     {
         await using var factory = new ApiFactory();
-        var client = factory.CreateClient();
+        var login = await factory.LoginAsync();
+        var client = login.Client;
 
         for (var index = 0; index < 5; index++)
             await CreateShipmentAsync(client, $"TRK-PAGE-{index:000}");
@@ -103,8 +153,9 @@ public class ApiIntegrationTests
     public async Task Page_size_is_clamped_to_the_server_maximum()
     {
         await using var factory = new ApiFactory();
+        var login = await factory.LoginAsync();
 
-        var response = await factory.CreateClient()
+        var response = await login.Client
             .GetAsync("/api/shipments?pageNumber=1&pageSize=1000");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
@@ -117,9 +168,9 @@ public class ApiIntegrationTests
     public async Task Creating_a_shipment_persists_its_domain_event_in_the_outbox()
     {
         await using var factory = new ApiFactory();
-        var client = factory.CreateClient();
+        var login = await factory.LoginAsync();
 
-        await CreateShipmentAsync(client, "TRK-OUTBOX-1");
+        await CreateShipmentAsync(login.Client, "TRK-OUTBOX-1");
 
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
