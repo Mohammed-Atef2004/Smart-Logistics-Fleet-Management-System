@@ -4,7 +4,7 @@
 ![C#](https://img.shields.io/badge/C%23-14-blue)
 ![SQL Server](https://img.shields.io/badge/SQL%20Server-2022-red)
 ![Architecture](https://img.shields.io/badge/Architecture-DDD%20%7C%20CQRS%20%7C%20Vertical%20Slice-success)
-![Tests](https://img.shields.io/badge/Tests-751%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-754%20passing-brightgreen)
 ![Observability](https://img.shields.io/badge/Observability-OpenTelemetry-blueviolet)
 
 SLFMS is a large-scale backend system built with .NET 10 to explore and apply modern enterprise software architecture patterns in a realistic logistics domain.
@@ -24,6 +24,7 @@ The primary goal is to demonstrate practical, production-quality implementation 
 - Optimistic concurrency with SQL Server `rowversion` tokens (`409 Conflict`)
 - Cursor-friendly pagination on every list endpoint (`PagedResult<T>`)
 - ASP.NET Core Identity with JWT, hashed Refresh Tokens, and TOTP 2FA
+- Authenticated-by-default authorization (fallback policy) with per-IP rate limiting on auth endpoints
 - Architecture Tests with NetArchTest (6 enforced rules)
 - Interceptor regression tests against a real database (SQLite in-memory)
 - OpenTelemetry traces/metrics + structured logging + health probes
@@ -417,9 +418,10 @@ the same safe contract.
   (containers). `ActivityTrackingOptions` adds `TraceId`, `SpanId` and
   `ParentId` to every entry, so a log line can be joined to its trace.
 - **Health probes** — `/health/live` proves the process is up;
-  `/health/ready` additionally runs `DatabaseHealthCheck`, which calls
-  `CanConnectAsync` against SQL Server. An orchestrator or load balancer can
-  therefore stop routing traffic to an instance that cannot serve it.
+  `/health/ready` additionally runs `DatabaseHealthCheck` (SQL Server
+  `CanConnectAsync`) and `DistributedCacheHealthCheck` (the Redis-backed
+  blacklist cache). An orchestrator or load balancer can therefore stop routing
+  traffic to an instance that cannot serve it. Both probes stay anonymous.
 
 ---
 
@@ -616,9 +618,25 @@ otherwise. The `BlacklistMiddleware` rejects revoked tokens on every request, so
 revocation survives a restart and works across multiple API instances.
 
 ### Authorization
+- **Authenticated by default** — a global `FallbackPolicy` requires an
+  authenticated user, so a new controller is protected even if the author
+  forgets `[Authorize]`. Only the auth endpoints (`register`, `login`,
+  `confirm-email`, `forgot-password`, ...) and the health probes opt out with
+  `[AllowAnonymous]`.
 - Role-Based Authorization
 - Claims-Based Authorization
 - Admin management endpoints separated into a dedicated `AdminController`
+
+### Abuse Protection
+The anonymous authentication endpoints are throttled per client IP with the
+built-in ASP.NET Core rate limiter (fixed window, default **10 requests per 60
+seconds**). Rejections return RFC 9457 **429 Too Many Requests** through the
+same Problem Details contract as every other error. The limits are tunable via
+`RateLimiting:Auth:PermitLimit` and `RateLimiting:Auth:WindowSeconds`.
+
+CORS origins are configuration-driven (`Cors:AllowedOrigins`), so a deployment
+can allow its real frontend host without editing code; `localhost:4200` is the
+default.
 
 ---
 
@@ -805,6 +823,17 @@ The non-secret defaults live in `API/appsettings.json`:
     "ServiceName": "slfms-api",
     "OtlpEndpoint": ""
   },
+  "Cors": {
+    "AllowedOrigins": [
+      "http://localhost:4200"
+    ]
+  },
+  "RateLimiting": {
+    "Auth": {
+      "PermitLimit": 10,
+      "WindowSeconds": 60
+    }
+  },
   "Logging": {
     "UseJsonConsole": false
   },
@@ -912,14 +941,14 @@ Publishing is gated on a green CI run:
 dotnet test
 ```
 
-The suite currently contains **751 passing tests**:
+The suite currently contains **754 passing tests**:
 
 - **Domain Unit Tests** (380) — aggregate behavior for all 10 aggregates (lifecycle transitions, invariants, value-object validation, money/currency rules, etc.)
 - **Application Handler Tests** (248) — commands and queries exercised with in-memory repositories, a fake unit of work, a fake payment gateway, a fake audit service and a fake AI service; they assert tracked reads, NotFound, invalid input, pagination metadata, persistence, and that AI enrichment degrades cleanly when disabled
 - **Architecture Tests** (6) — layer dependency and consistency rules enforced with NetArchTest (Domain has no Infrastructure references, handlers and aggregates are sealed, controllers share one namespace, etc.)
 - **Interceptor / Outbox Tests** (6) — events are written to the outbox in the same save, delivered after commit, retried with back-off, and a failed save produces no side effects (real DB constraint violation on SQLite in-memory)
 - **API Contract Tests** — the unified Problem Details contract over a real TestServer, plus composition-root guards (for example, every notification handler is registered exactly once)
-- **API Integration Tests** (7) — `WebApplicationFactory` boots the real pipeline against EF Core in-memory: health probes, `401` Problem Details, login → authorized profile access, refresh tokens stored as digests, paginated list metadata, page-size clamping, and outbox rows written on a real endpoint
+- **API Integration Tests** (10) — `WebApplicationFactory` boots the real pipeline against EF Core in-memory: health and readiness probes, `401` Problem Details, business endpoints protected by the fallback policy, login → authorized profile access, refresh tokens stored as digests, paginated list metadata, page-size clamping, outbox rows written on a real endpoint, and `429` rate limiting on login
 
 ---
 
@@ -935,12 +964,15 @@ The suite currently contains **751 passing tests**:
 - Six AI-assisted analytics features plus a fleet assistant, all deterministic-first with optional OpenAI enrichment
 - Full authentication stack (JWT + Refresh Tokens + TOTP 2FA + token blacklisting)
 - Refresh tokens hashed at rest (SHA-256) and a Redis-backed distributed token blacklist
+- Authenticated-by-default API surface (global fallback policy) with explicit anonymous auth/health endpoints
+- Per-IP rate limiting on login/register/password-reset/2FA endpoints (`429` Problem Details)
+- Configuration-driven CORS origins
 - Optimistic concurrency via SQL Server `rowversion`, mapped to `409 Conflict`
 - Pagination on every list endpoint with normalized bounds (default 20, max 100)
 - Soft delete and best-effort audit logging
 - OpenTelemetry traces/metrics, structured logging and `/health/live` + `/health/ready` probes
 - A hosted `BackgroundService` draining the outbox
-- 751 passing tests (Domain, Application, Architecture, Outbox/interceptor, API contract and end-to-end integration)
+- 754 passing tests (Domain, Application, Architecture, Outbox/interceptor, API contract and end-to-end integration)
 - Clean Domain layer (EF Core / ASP.NET / AutoMapper removed from Domain; enforced by architecture tests)
 - All projects unified on a single target framework (net10.0), packages upgraded to remove known vulnerabilities
 - Collection of known real bugs fixed (unassigned controller fields, shadowed repository context, null-dereference guards)
@@ -963,8 +995,8 @@ The backend roadmap is complete. The items below are deliberate future work rath
 
 ### Future Work (out of scope for this phase)
 
-- **Rate limiting / abuse protection** — per-IP and per-account throttling on authentication endpoints
 - **Refresh-token reuse detection** — token families, multi-device sessions, and revoke-all-devices
+- **Outbox retention** — scheduled cleanup/archival of processed rows, and a broker-backed dispatcher for out-of-process consumers
 - **Read-model optimisation** — response caching/decorators, explicit filters and projections, and tuned indexes for the analytical queries
 - **Real payment gateway** — replace the mock gateway with a production provider and webhook handling
 - **Message broker** — MassTransit/RabbitMQ for out-of-process event consumers (the outbox already isolates the swap)

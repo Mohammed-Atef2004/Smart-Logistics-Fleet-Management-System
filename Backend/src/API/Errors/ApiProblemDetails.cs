@@ -98,6 +98,7 @@ public static class ApiProblemDetails
             405 => ("Http.MethodNotAllowed", "The HTTP method is not allowed for this resource."),
             406 => ("Http.NotAcceptable", "The requested representation is not acceptable."),
             415 => ("Http.UnsupportedMediaType", "The request media type is not supported."),
+            429 => ("Http.TooManyRequests", "Too many requests. Please retry later."),
             _ => ("Http.Error", "The request could not be completed."),
         };
 
