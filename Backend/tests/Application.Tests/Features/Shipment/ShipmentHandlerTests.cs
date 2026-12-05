@@ -496,9 +496,31 @@ public class ShipmentHandlerTests
             new GetAllShipmentsQuery(ShipmentStatus.Cancelled), CancellationToken.None);
 
         all.IsSuccess.Should().BeTrue();
-        all.Value.Should().HaveCount(2);
-        onlyCancelled.Value.Should().ContainSingle()
+        all.Value.Items.Should().HaveCount(2);
+        all.Value.TotalCount.Should().Be(2);
+        onlyCancelled.Value.Items.Should().ContainSingle()
             .Which.TrackingNumber.Should().Be("TRK-002");
+        onlyCancelled.Value.TotalCount.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetAll_Should_Page_And_Report_Metadata()
+    {
+        for (var i = 0; i < 5; i++)
+            Seed($"TRK-{i:000}");
+
+        var handler = new GetAllShipmentsQueryHandler(_shipments, Mapper());
+
+        var page2 = await handler.Handle(
+            new GetAllShipmentsQuery(PageNumber: 2, PageSize: 2), CancellationToken.None);
+
+        page2.IsSuccess.Should().BeTrue();
+        page2.Value.Items.Should().HaveCount(2);
+        page2.Value.TotalCount.Should().Be(5);
+        page2.Value.TotalPages.Should().Be(3);
+        page2.Value.PageNumber.Should().Be(2);
+        page2.Value.HasPreviousPage.Should().BeTrue();
+        page2.Value.HasNextPage.Should().BeTrue();
     }
 
     [Fact]

@@ -191,7 +191,9 @@ public sealed class IdentityService : IIdentityService
         var user = await _userManager.FindByIdAsync(identityId);
         if (user != null)
         {
-            user.RefreshToken = refreshToken;
+            // Only the digest is persisted: a database leak must not expose a
+            // usable refresh token. The raw value is returned to the client.
+            user.RefreshToken = RefreshTokenHasher.Hash(refreshToken);
             // Use the configured lifetime instead of a hardcoded value.
             user.RefreshTokenExpiryTime = DateTime.UtcNow.AddDays(_jwtOptions.RefreshTokenDays);
 

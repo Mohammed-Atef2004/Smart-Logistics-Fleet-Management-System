@@ -1,18 +1,22 @@
-﻿using API.Errors;
+using API.Errors;
 using API.Exceptions;
+using API.Observability;
 using Application.Common.Interfaces;
 using Application;
 using Infrastructure.Identity;
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Data;
 using Infrastructure.Services;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Console;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
-using WebApi.Middlewares;
+using System.Text.Json;
+using API.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 namespace API
@@ -25,9 +29,9 @@ namespace API
 
             var builder = WebApplication.CreateBuilder(args);
 
-            // Configuration precedence is the framework default: appsettings →
-            // appsettings.{Environment} → user secrets (Development only, using
-            // the UserSecretsId in API.csproj) → environment variables →
+            // Configuration precedence is the framework default: appsettings ?
+            // appsettings.{Environment} ? user secrets (Development only, using
+            // the UserSecretsId in API.csproj) ? environment variables ?
             // command line. Production must supply Jwt__SecretKey and friends
             // as environment variables; never call AddUserSecrets() here, as
             // that would let a local secrets file override real env vars.
@@ -75,7 +79,53 @@ namespace API
                     });
             });
 
-            builder.Services.AddLogging();
+            // ==========================
+            // Structured logging
+            // ==========================
+            // JSON in containers (one parseable object per line, with the
+            // ambient trace/span ids attached) and a compact human-readable
+            // console in local development.
+            builder.Logging.ClearProviders();
+            if (builder.Configuration.GetValue("Logging:UseJsonConsole", false))
+            {
+                builder.Logging.AddJsonConsole(options =>
+                {
+                    options.IncludeScopes = true;
+                    options.UseUtcTimestamp = true;
+                    options.TimestampFormat = "yyyy-MM-ddTHH:mm:ss.fffZ";
+                    options.JsonWriterOptions = new JsonWriterOptions { Indented = false };
+                });
+            }
+            else
+            {
+                builder.Logging.AddSimpleConsole(options =>
+                {
+                    options.IncludeScopes = true;
+                    options.SingleLine = true;
+                    options.TimestampFormat = "HH:mm:ss ";
+                });
+            }
+
+            builder.Logging.Configure(options =>
+                // Every log entry now carries the ids of the activity that
+                // produced it, so a log line can be joined to its trace.
+                options.ActivityTrackingOptions =
+                    ActivityTrackingOptions.TraceId |
+                    ActivityTrackingOptions.SpanId |
+                    ActivityTrackingOptions.ParentId);
+
+            builder.Services.AddObservability(builder.Configuration);
+
+            // ==========================
+            // Health checks
+            // ==========================
+            // /health/live answers "is the process up?"; /health/ready also
+            // proves the database is reachable, so an orchestrator does not
+            // route traffic to an API that cannot serve it.
+            builder.Services
+                .AddHealthChecks()
+                .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
+
             builder.Services.AddAutoMapper(cfg =>
                 cfg.AddMaps(typeof(ApplicationAssemblyMarker).Assembly));
 
@@ -113,8 +163,25 @@ namespace API
             builder.Services.AddScoped<ITokenService, TokenService>();
 
             // ==========================
-            // 4. Token Blacklist (MemoryCache)
+            // 4. Token Blacklist (distributed cache)
             // ==========================
+            // Redis when configured (survives restarts and is shared across
+            // instances); the in-process distributed memory cache otherwise so
+            // local development needs no extra infrastructure.
+            var redisConnection = builder.Configuration["Redis:ConnectionString"];
+            if (!string.IsNullOrWhiteSpace(redisConnection))
+            {
+                builder.Services.AddStackExchangeRedisCache(options =>
+                {
+                    options.Configuration = redisConnection;
+                    options.InstanceName = "slfms:";
+                });
+            }
+            else
+            {
+                builder.Services.AddDistributedMemoryCache();
+            }
+
             builder.Services.AddSingleton<ITokenBlacklistService, TokenBlacklistService>();
 
             // ==========================
@@ -221,6 +288,15 @@ namespace API
             app.UseAuthorization();
 
             app.MapControllers();
+
+            app.MapHealthChecks("/health/live", new HealthCheckOptions
+            {
+                Predicate = _ => false,
+            });
+            app.MapHealthChecks("/health/ready", new HealthCheckOptions
+            {
+                Predicate = check => check.Tags.Contains("ready"),
+            });
 
             app.Run();
         }

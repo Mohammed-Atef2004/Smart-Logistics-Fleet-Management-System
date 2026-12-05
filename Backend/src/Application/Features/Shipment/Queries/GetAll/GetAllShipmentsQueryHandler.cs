@@ -1,10 +1,11 @@
 ﻿using Application.Features.Shipment.DTOs;
 using Domain.Shipments;
+using Microsoft.EntityFrameworkCore;
 
 namespace Application.Features.Shipment.Queries.GetAll;
 
 public sealed class GetAllShipmentsQueryHandler
-    : IRequestHandler<GetAllShipmentsQuery, Result<List<ShipmentListDto>>>
+    : IRequestHandler<GetAllShipmentsQuery, Result<PagedResult<ShipmentListDto>>>
 {
     private readonly IShipmentRepository _shipmentRepository;
     private readonly IMapper _mapper;
@@ -17,16 +18,32 @@ public sealed class GetAllShipmentsQueryHandler
         _mapper = mapper;
     }
 
-    public async Task<Result<List<ShipmentListDto>>> Handle(
+    public async Task<Result<PagedResult<ShipmentListDto>>> Handle(
         GetAllShipmentsQuery request,
         CancellationToken cancellationToken)
     {
-        // The old handler called ProjectTo(...).ToList() on a deferred query
-        // inside a synchronous Task.FromResult; the repository now does the
-        // async materialization so the Application layer stays EF-free.
-        var shipments = await _shipmentRepository.ListAsync(request.Status, cancellationToken);
+        var page = PaginationRequest.Create(request.PageNumber, request.PageSize);
 
-        return Result<List<ShipmentListDto>>.Success(
-            _mapper.Map<List<ShipmentListDto>>(shipments));
+        var query = _shipmentRepository.EntityQuery;
+
+        if (request.Status is { } status)
+            query = query.Where(s => s.Tracking.Status == status);
+
+        query = query.OrderByDescending(s => s.CreatedAt);
+
+        // Count and page on the same filtered query so TotalCount always
+        // describes the filtered set, not the whole table.
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var shipments = await query
+            .Skip(page.Skip)
+            .Take(page.PageSize)
+            .ToListAsync(cancellationToken);
+
+        return Result<PagedResult<ShipmentListDto>>.Success(new PagedResult<ShipmentListDto>(
+            _mapper.Map<List<ShipmentListDto>>(shipments),
+            page.PageNumber,
+            page.PageSize,
+            totalCount));
     }
 }

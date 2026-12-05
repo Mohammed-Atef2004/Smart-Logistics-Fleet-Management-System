@@ -21,8 +21,5 @@ namespace Infrastructure.Repositories
             InvoiceId id,
             CancellationToken cancellationToken = default)
             => _dbSet.SingleOrDefaultAsync(invoice => invoice.Id == id, cancellationToken);
-
-        // Interface signature (no predicate) differs from GenericRepository<T>.CountAsync(predicate)
-        public Task<int> CountAsync() => _context.Invoices.CountAsync();
     }
 }

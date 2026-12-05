@@ -4,17 +4,19 @@ using Microsoft.EntityFrameworkCore;
 namespace Application.Inventory.GetAllInventoryItems
 {
     public sealed class GetAllInventoryItemsQueryHandler
-        : IRequestHandler<GetAllInventoryItemsQuery, Result<IReadOnlyList<GetAllInventoryItemsResponse>>>
+        : IRequestHandler<GetAllInventoryItemsQuery, Result<PagedResult<GetAllInventoryItemsResponse>>>
     {
         private readonly IInventoryItemRepository _readRepository;
 
         public GetAllInventoryItemsQueryHandler(IInventoryItemRepository readRepository)
             => _readRepository = readRepository;
 
-        public async Task<Result<IReadOnlyList<GetAllInventoryItemsResponse>>> Handle(
+        public async Task<Result<PagedResult<GetAllInventoryItemsResponse>>> Handle(
             GetAllInventoryItemsQuery query,
             CancellationToken cancellationToken)
         {
+            var page = PaginationRequest.Create(query.PageNumber, query.PageSize);
+
             var itemsQuery = _readRepository.EntityQuery;
 
             // activeOnly=true means "active items only". activeOnly=false used to
@@ -23,8 +25,13 @@ namespace Application.Inventory.GetAllInventoryItems
             if (query.ActiveOnly)
                 itemsQuery = itemsQuery.Where(i => i.IsActive);
 
+            itemsQuery = itemsQuery.OrderBy(i => i.ProductInfo.Name);
+
+            var totalCount = await itemsQuery.CountAsync(cancellationToken);
+
             var items = await itemsQuery
-                .OrderBy(i => i.ProductInfo.Name)
+                .Skip(page.Skip)
+                .Take(page.PageSize)
                 .ToListAsync(cancellationToken);
 
             var response = items
@@ -38,7 +45,12 @@ namespace Application.Inventory.GetAllInventoryItems
                     item.IsActive))
                 .ToList();
 
-            return Result<IReadOnlyList<GetAllInventoryItemsResponse>>.Success(response);
+            return Result<PagedResult<GetAllInventoryItemsResponse>>.Success(
+                new PagedResult<GetAllInventoryItemsResponse>(
+                    response,
+                    page.PageNumber,
+                    page.PageSize,
+                    totalCount));
         }
     }
 }

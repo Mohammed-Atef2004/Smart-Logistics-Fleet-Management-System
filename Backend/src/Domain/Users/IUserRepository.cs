@@ -8,8 +8,14 @@ namespace Domain.Users;
 /// </summary>
 public interface IUserRepository
 {
+    /// <summary>
+    /// Tracked lookup. Login and the admin commands mutate the returned
+    /// aggregate (lockout counters, role, active flag) and rely on SaveChanges
+    /// persisting the change, so it must not be AsNoTracking.
+    /// </summary>
     Task<User?> GetByEmailAsync(Email email, CancellationToken ct = default);
-    Task<User?> GetByUsernameAsync(Username username, CancellationToken ct = default);
+
+    /// <summary>Tracked lookup for write flows; see <see cref="GetByEmailAsync"/>.</summary>
     Task<User?> GetByIdAsync(Guid id, CancellationToken ct = default);
 
     Task<bool> ExistsByEmailAsync(Email email, CancellationToken ct = default);

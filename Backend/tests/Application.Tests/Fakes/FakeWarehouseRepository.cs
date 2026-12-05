@@ -16,7 +16,7 @@ public sealed class FakeWarehouseRepository : IWarehouseRepository
 
     public int TrackedLookups { get; private set; }
 
-    public IQueryable<Warehouse> EntityQuery => _warehouses.Values.AsQueryable();
+    public IQueryable<Warehouse> EntityQuery => _warehouses.Values.AsAsyncQueryable();
 
     public FakeWarehouseRepository(params Warehouse[] seed)
     {

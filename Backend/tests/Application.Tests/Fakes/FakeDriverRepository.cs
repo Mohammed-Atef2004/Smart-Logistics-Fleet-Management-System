@@ -20,7 +20,7 @@ public sealed class FakeDriverRepository : IDriverRepository
             _drivers[driver.Id.Value] = driver;
     }
 
-    public IQueryable<Driver> EntityQuery => _drivers.Values.AsQueryable();
+    public IQueryable<Driver> EntityQuery => _drivers.Values.AsAsyncQueryable();
 
     public Task<Driver?> GetByIdAsync(DriverId id, CancellationToken cancellationToken = default)
         => Task.FromResult(_drivers.TryGetValue(id.Value, out var driver) ? driver : null);

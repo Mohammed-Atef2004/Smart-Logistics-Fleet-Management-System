@@ -1,11 +1,12 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
   AddPackageRequest,
   CreateShipmentRequest,
   PackageDto,
+  PagedResult,
   RoutePointType,
   ShipmentDetailsDto,
   ShipmentListDto,
@@ -17,12 +18,20 @@ export class ShipmentsService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/shipments`;
 
-  getAll(status?: ShipmentStatus | ''): Observable<ShipmentListDto[]> {
-    let params = new HttpParams();
+  getAll(
+    status?: ShipmentStatus | '',
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<ShipmentListDto[]> {
+    let params = new HttpParams()
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
     if (status !== undefined && status !== '') {
       params = params.set('status', String(status));
     }
-    return this.http.get<ShipmentListDto[]>(this.baseUrl, { params });
+    return this.http
+      .get<PagedResult<ShipmentListDto>>(this.baseUrl, { params })
+      .pipe(map(page => page.items));
   }
 
   getById(shipmentId: string): Observable<ShipmentDetailsDto> {

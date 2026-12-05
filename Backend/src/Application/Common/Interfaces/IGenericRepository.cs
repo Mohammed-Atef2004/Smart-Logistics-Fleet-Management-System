@@ -1,6 +1,4 @@
-﻿using System.Linq.Expressions;
-
-namespace Application.Common.Interfaces;
+﻿namespace Application.Common.Interfaces;
 
 /// <summary>
 /// Generic persistence contract for aggregate repositories.
@@ -9,7 +7,10 @@ namespace Application.Common.Interfaces;
 public interface IGenericRepository<T> where T : class
 {
     /// <summary>
-    /// Deferred query root for read-side composition.
+    /// Deferred, <c>AsNoTracking</c> query root for read-side composition.
+    /// Handlers that mutate the aggregate must go through a repository
+    /// <c>GetByIdAsync</c> (tracked) instead, otherwise the change is silently
+    /// discarded on SaveChanges.
     /// </summary>
     IQueryable<T> EntityQuery { get; }
 
@@ -17,7 +18,4 @@ public interface IGenericRepository<T> where T : class
     Task AddAsync(T entity);
     void Update(T entity);
     void Delete(T entity);
-
-    // Helpers for simple cases
-    Task<int> CountAsync(Expression<Func<T, bool>>? predicate = null);
 }

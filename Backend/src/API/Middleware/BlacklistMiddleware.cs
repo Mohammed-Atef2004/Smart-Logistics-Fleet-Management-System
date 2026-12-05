@@ -1,9 +1,9 @@
-﻿using API.Errors;
+using API.Errors;
 using Application.Common.Interfaces;
 using Domain.SharedKernel;
 using System.IdentityModel.Tokens.Jwt;
 
-namespace WebApi.Middlewares;
+namespace API.Middlewares;
 
 public sealed class BlacklistMiddleware
 {
@@ -29,7 +29,8 @@ public sealed class BlacklistMiddleware
                 var jwtToken = handler.ReadJwtToken(token);
                 var jti = jwtToken.Id;
 
-                if (!string.IsNullOrEmpty(jti) && blacklist.IsRevoked(jti))
+                if (!string.IsNullOrEmpty(jti) &&
+                    await blacklist.IsRevokedAsync(jti, context.RequestAborted))
                 {
                     // Same Problem Details contract as every other error, so a
                     // client can parse revoked-token responses with the same

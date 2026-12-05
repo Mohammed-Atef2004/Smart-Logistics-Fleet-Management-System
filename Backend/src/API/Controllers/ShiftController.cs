@@ -1,4 +1,4 @@
-﻿using Application.Features.Shift.Commands.AbortShift;
+using Application.Features.Shift.Commands.AbortShift;
 using Application.Features.Shift.Commands.CancelShift;
 using Application.Features.Shift.Commands.CompleteShift;
 using Application.Features.Shift.Commands.Create;
@@ -10,7 +10,7 @@ using Domain.Shifts.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 /// <summary>
 /// Shift endpoints. The id always comes from the route and is injected into
@@ -29,9 +29,12 @@ public sealed class ShiftsController : ApiController
     public async Task<IActionResult> GetAll(
         [FromQuery] Guid? driverId,
         [FromQuery] ShiftStatus? status,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20)
     {
-        var result = await _sender.Send(new GetAllShiftsQuery(driverId, status), ct);
+        var result = await _sender.Send(
+            new GetAllShiftsQuery(driverId, status, pageNumber, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 

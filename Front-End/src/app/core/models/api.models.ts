@@ -10,6 +10,19 @@ export interface ApiResult<T = void> {
   value?: T;
 }
 
+// Shape returned by every paginated list endpoint. Services unwrap
+// `items` so components keep receiving a plain array; the metadata is
+// available to callers that want to render paging controls.
+export interface PagedResult<T> {
+  items: T[];
+  pageNumber: number;
+  pageSize: number;
+  totalCount: number;
+  totalPages: number;
+  hasPreviousPage: boolean;
+  hasNextPage: boolean;
+}
+
 export type StronglyTypedId = string | { id?: string; value?: string } | null | undefined;
 
 export function extractId(raw: StronglyTypedId): string {

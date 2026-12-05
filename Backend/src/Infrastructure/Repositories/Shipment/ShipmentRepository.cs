@@ -1,5 +1,4 @@
 using Domain.Shipments;
-using Domain.Shipments.Enums;
 using Domain.Shipments.ValueObjects;
 using Infrastructure.Persistence.Data;
 using Infrastructure.Repositories.Shared;
@@ -22,20 +21,6 @@ public sealed class ShipmentRepository : GenericRepository<Shipment>, IShipmentR
         _dbSet
             .AsSplitQuery()
             .SingleOrDefaultAsync(s => s.Id == id, ct);
-
-    public async Task<IReadOnlyList<Shipment>> ListAsync(
-        ShipmentStatus? status = null,
-        CancellationToken ct = default)
-    {
-        var query = _dbSet.AsNoTracking();
-
-        if (status is { } value)
-            query = query.Where(s => s.Tracking.Status == value);
-
-        return await query
-            .OrderByDescending(s => s.CreatedAt)
-            .ToListAsync(ct);
-    }
 
     public Task<Shipment?> GetByTrackingNumberAsync(
         string trackingNumber,

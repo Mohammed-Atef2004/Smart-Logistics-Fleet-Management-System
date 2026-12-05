@@ -1,6 +1,4 @@
 ﻿using Application.Common.Interfaces;
-using System.Linq.Expressions;
-using Domain.Common;
 using Infrastructure.Persistence.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -8,6 +6,11 @@ namespace Infrastructure.Repositories.Shared
 {
 
 
+    /// <summary>
+    /// Shared EF Core implementation of <see cref="IGenericRepository{T}"/>.
+    /// The read root is always <c>AsNoTracking</c>; concrete repositories
+    /// expose a tracked <c>GetByIdAsync</c> for write flows.
+    /// </summary>
     public class GenericRepository<T> : IGenericRepository<T> where T : class
     {
         protected readonly AppDbContext _context;
@@ -19,7 +22,7 @@ namespace Infrastructure.Repositories.Shared
             _dbSet = context.Set<T>();
         }
 
-        // Always NoTracking for better read performance
+        // Read-side root: never tracked. Write flows use GetByIdAsync.
         public virtual IQueryable<T> EntityQuery => _dbSet.AsNoTracking();
 
         public async Task AddAsync(T entity) => await _dbSet.AddAsync(entity);
@@ -27,12 +30,5 @@ namespace Infrastructure.Repositories.Shared
         public void Update(T entity) => _dbSet.Update(entity);
 
         public void Delete(T entity) => _dbSet.Remove(entity);
-
-        public async Task<int> CountAsync(Expression<Func<T, bool>>? predicate = null)
-        {
-            return predicate != null
-                ? await _dbSet.CountAsync(predicate)
-                : await _dbSet.CountAsync();
-        }
     }
 }

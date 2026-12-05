@@ -8,7 +8,7 @@ using Application.Features.Vehicle.Queries.MaintenanceForecast;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 /// <summary>
 /// AI-enhanced analytical endpoints. Every feature computes a deterministic

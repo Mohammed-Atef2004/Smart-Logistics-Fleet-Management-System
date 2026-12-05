@@ -15,6 +15,7 @@ using Infrastructure.Identity;
 using Infrastructure.Persistence.Repositories;
 using Infrastructure.Persistence.Data;
 using Infrastructure.Persistence.Interceptors;
+using Infrastructure.Persistence.Outbox;
 using Infrastructure.Repositories;
 using Infrastructure.Repositories.Shared;
 using Infrastructure.Services;
@@ -45,6 +46,11 @@ namespace Infrastructure.Persistence
             });
 
             services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+            // Durable, at-least-once domain-event dispatch. The interceptor writes
+            // outbox rows in the same transaction; this worker replays them.
+            services.Configure<OutboxOptions>(configuration.GetSection(OutboxOptions.SectionName));
+            services.AddHostedService<OutboxProcessor>();
 
             // Settings used by infrastructure services (bound once, injected via IOptions)
             services.Configure<Application.Common.Settings.EmailSettings>(

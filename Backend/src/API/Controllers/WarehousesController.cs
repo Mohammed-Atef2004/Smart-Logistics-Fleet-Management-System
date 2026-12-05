@@ -1,4 +1,4 @@
-﻿using Application.Warehouses.AddStorageLocation;
+using Application.Warehouses.AddStorageLocation;
 using Application.Warehouses.AssignItemToLocation;
 using Application.Warehouses.CreateWarehouse;
 using Application.Warehouses.DeactivateWarehouse;
@@ -7,11 +7,12 @@ using Application.Warehouses.GetWarehouseById;
 using Application.Warehouses.RemoveStorageLocation;
 using Application.Warehouses.UnassignItemFromLocation;
 using Application.Warehouses.UpdateAddress;
+using Domain.SharedKernel;
 using Domain.Warehouse.ValueObjects;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers
+namespace API.Controllers
 {
     [Route("api/warehouses")]
     public sealed class WarehousesController : ApiController
@@ -21,12 +22,16 @@ namespace WebApi.Controllers
 
         /// <summary>Get all warehouses</summary>
         [HttpGet]
-        [ProducesResponseType(typeof(IReadOnlyList<GetAllWarehousesResponse>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(PagedResult<GetAllWarehousesResponse>), StatusCodes.Status200OK)]
         public async Task<IActionResult> GetAll(
             [FromQuery] bool activeOnly = true,
+            [FromQuery] int pageNumber = 1,
+            [FromQuery] int pageSize = 20,
             CancellationToken cancellationToken = default)
         {
-            var result = await _sender.Send(new GetAllWarehousesQuery(activeOnly), cancellationToken);
+            var result = await _sender.Send(
+                new GetAllWarehousesQuery(activeOnly, pageNumber, pageSize),
+                cancellationToken);
 
             return result.IsFailure
                 ? HandleFailure(result)
@@ -52,7 +57,7 @@ namespace WebApi.Controllers
                 : Ok(result.Value);
         }
 
-        // ──────────────────────────── Commands ───────────────────────────
+        // ---------------------------- Commands ---------------------------
 
         /// <summary>Create a new warehouse</summary>
         [HttpPost]
@@ -196,7 +201,7 @@ namespace WebApi.Controllers
         }
     }
 
-    // ──────────────────────────── Request Bodies ──────────────────────────
+    // ---------------------------- Request Bodies --------------------------
 
     public sealed record AddStorageLocationRequest(string Name, int MaxSlots);
     public sealed record UpdateAddressRequest(string Street, string City, string Country, string ZipCode);

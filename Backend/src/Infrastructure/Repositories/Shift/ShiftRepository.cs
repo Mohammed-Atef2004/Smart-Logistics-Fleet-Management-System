@@ -22,24 +22,6 @@ public sealed class ShiftRepository : GenericRepository<Shift>, IShiftRepository
     public Task<Shift?> GetByIdAsync(ShiftId id, CancellationToken cancellationToken = default)
         => _dbSet.SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<Shift>> ListAsync(
-        Guid? driverId = null,
-        ShiftStatus? status = null,
-        CancellationToken cancellationToken = default)
-    {
-        var query = _dbSet.AsNoTracking();
-
-        if (driverId is { } driver)
-            query = query.Where(s => s.DriverId == new DriverId(driver));
-
-        if (status is { } shiftStatus)
-            query = query.Where(s => s.Status == shiftStatus);
-
-        return await query
-            .OrderBy(s => s.ShiftStart)
-            .ToListAsync(cancellationToken);
-    }
-
     /// <summary>
     /// A driver cannot be booked twice for the same time window. Cancelled
     /// and aborted shifts never occupied the window, so they are excluded;

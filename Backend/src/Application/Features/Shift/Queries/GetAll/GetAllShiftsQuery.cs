@@ -8,5 +8,9 @@ namespace Application.Features.Shift.Queries.GetAll;
 /// nullable so the endpoint can serve "all shifts", "one driver's shifts",
 /// and "all active shifts" without extra endpoints.
 /// </summary>
-public record GetAllShiftsQuery(Guid? DriverId = null, ShiftStatus? Status = null)
-    : IRequest<Result<List<ShiftDto>>>;
+public sealed record GetAllShiftsQuery(
+    Guid? DriverId = null,
+    ShiftStatus? Status = null,
+    int PageNumber = 1,
+    int PageSize = 20)
+    : IRequest<Result<PagedResult<ShiftDto>>>;

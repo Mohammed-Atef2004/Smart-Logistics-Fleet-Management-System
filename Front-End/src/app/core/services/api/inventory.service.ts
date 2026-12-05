@@ -1,17 +1,30 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { InventoryItemDetailsDto, InventoryItemListDto } from '../../models/api.models';
+import {
+  InventoryItemDetailsDto,
+  InventoryItemListDto,
+  PagedResult
+} from '../../models/api.models';
 
 @Injectable({ providedIn: 'root' })
 export class InventoryService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/inventory`;
 
-  getAll(activeOnly = true): Observable<InventoryItemListDto[]> {
-    const params = new HttpParams().set('activeOnly', String(activeOnly));
-    return this.http.get<InventoryItemListDto[]>(this.baseUrl, { params });
+  getAll(
+    activeOnly = true,
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<InventoryItemListDto[]> {
+    const params = new HttpParams()
+      .set('activeOnly', String(activeOnly))
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    return this.http
+      .get<PagedResult<InventoryItemListDto>>(this.baseUrl, { params })
+      .pipe(map(page => page.items));
   }
 
   getById(id: string): Observable<InventoryItemDetailsDto> {

@@ -15,7 +15,7 @@ using Domain.Shipments.Enums;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 /// <summary>
 /// Shipment endpoints. The shipment id always comes from the route and is
@@ -34,9 +34,12 @@ public sealed class ShipmentsController : ApiController
     [HttpGet]
     public async Task<IActionResult> GetAll(
         [FromQuery] ShipmentStatus? status,
-        CancellationToken ct)
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20,
+        CancellationToken ct = default)
     {
-        var result = await _sender.Send(new GetAllShipmentsQuery(status), ct);
+        var result = await _sender.Send(
+            new GetAllShipmentsQuery(status, pageNumber, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 

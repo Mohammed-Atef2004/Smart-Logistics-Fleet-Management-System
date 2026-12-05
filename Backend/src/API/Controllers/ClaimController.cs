@@ -1,4 +1,4 @@
-﻿using Application.Features.Claims.Commands.ApproveClaim;
+using Application.Features.Claims.Commands.ApproveClaim;
 using Application.Features.Claims.Commands.ProcessClaimPayment;
 using Application.Features.Claims.Commands.RejectClaim;
 using Application.Features.Claims.Commands.StartClaimReview;
@@ -8,10 +8,11 @@ using Application.Features.Claims.Queries.GetClaimDetails;
 using Application.Features.Claims.Queries.GetClaimsByStatus;
 using Application.Features.Claims.Queries.GetPendingClaims;
 using Domain.Claims.Enums;
+using Domain.SharedKernel;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 [ApiController]
 [Route("api/claims")]
@@ -104,10 +105,14 @@ public sealed class ClaimsController : ApiController
     // GET PENDING CLAIMS
     // =========================================================
     [HttpGet("pending")]
-    [ProducesResponseType(typeof(IReadOnlyList<ClaimSummaryDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetPending(CancellationToken ct)
+    [ProducesResponseType(typeof(PagedResult<ClaimSummaryDto>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetPending(
+        CancellationToken ct,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20)
     {
-        var result = await _sender.Send(new GetPendingClaimsQuery(), ct);
+        var result = await _sender.Send(
+            new GetPendingClaimsQuery(pageNumber, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 
@@ -115,12 +120,15 @@ public sealed class ClaimsController : ApiController
     // GET BY STATUS
     // =========================================================
     [HttpGet]
-    [ProducesResponseType(typeof(IReadOnlyList<ClaimSummaryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(PagedResult<ClaimSummaryDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetByStatus(
         [FromQuery] ClaimStatus status,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20)
     {
-        var result = await _sender.Send(new GetClaimsByStatusQuery(status), ct);
+        var result = await _sender.Send(
+            new GetClaimsByStatusQuery(status, pageNumber, pageSize), ct);
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 }

@@ -17,7 +17,7 @@ public sealed class FakePaymentRepository : IPaymentRepository
 
     public int TrackedLookups { get; private set; }
 
-    public IQueryable<Payment> Query => _payments.Values.AsQueryable();
+    public IQueryable<Payment> Query => _payments.Values.AsAsyncQueryable();
 
     public FakePaymentRepository(params Payment[] seed)
     {

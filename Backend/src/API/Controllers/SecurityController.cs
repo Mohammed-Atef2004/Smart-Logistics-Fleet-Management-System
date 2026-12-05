@@ -1,4 +1,4 @@
-﻿using API.Errors;
+using API.Errors;
 using Application.Features.Users.Commands.Security.Confirm2FASetup;
 using Application.Features.Users.Commands.Security.Disable2FA;
 using Application.Features.Users.Commands.Security.Setup2FA;
@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 [ApiController]
 [Route("api/security")]

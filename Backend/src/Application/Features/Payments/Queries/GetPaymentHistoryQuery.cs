@@ -8,11 +8,13 @@ namespace Application.Features.Payments.Queries;
 
 public record GetPaymentHistoryQuery(
     Guid? InvoiceId = null,
-    string? Status = null
-) : IRequest<Result<IReadOnlyList<PaymentListItemDto>>>;
+    string? Status = null,
+    int PageNumber = 1,
+    int PageSize = 20
+) : IRequest<Result<PagedResult<PaymentListItemDto>>>;
 
 public sealed class GetPaymentHistoryHandler
-    : IRequestHandler<GetPaymentHistoryQuery, Result<IReadOnlyList<PaymentListItemDto>>>
+    : IRequestHandler<GetPaymentHistoryQuery, Result<PagedResult<PaymentListItemDto>>>
 {
     private readonly IPaymentRepository _paymentRepository;
 
@@ -21,7 +23,7 @@ public sealed class GetPaymentHistoryHandler
         _paymentRepository = paymentRepository;
     }
 
-    public async Task<Result<IReadOnlyList<PaymentListItemDto>>> Handle(
+    public async Task<Result<PagedResult<PaymentListItemDto>>> Handle(
         GetPaymentHistoryQuery query,
         CancellationToken cancellationToken)
     {
@@ -32,11 +34,13 @@ public sealed class GetPaymentHistoryHandler
             // Enum.TryParse alone accepts numeric strings such as "99".
             if (!Enum.TryParse<PaymentStatus>(query.Status, ignoreCase: true, out var parsed)
                 || !Enum.IsDefined(parsed))
-                return Result<IReadOnlyList<PaymentListItemDto>>.Failure(
+                return Result<PagedResult<PaymentListItemDto>>.Failure(
                     PaymentErrors.InvalidStatus);
 
             statusFilter = parsed;
         }
+
+        var page = PaginationRequest.Create(query.PageNumber, query.PageSize);
 
         var payments = _paymentRepository.Query;
 
@@ -52,8 +56,13 @@ public sealed class GetPaymentHistoryHandler
         if (statusFilter.HasValue)
             payments = payments.Where(p => p.Status == statusFilter.Value);
 
+        payments = payments.OrderByDescending(p => p.Transaction!.ProcessedAt);
+
+        var totalCount = await payments.CountAsync(cancellationToken);
+
         var result = await payments
-            .OrderByDescending(p => p.Transaction!.ProcessedAt)
+            .Skip(page.Skip)
+            .Take(page.PageSize)
             .ToListAsync(cancellationToken);
 
         var response = result
@@ -66,6 +75,11 @@ public sealed class GetPaymentHistoryHandler
                 ProcessedAt: p.Transaction?.ProcessedAt))
             .ToList();
 
-        return Result<IReadOnlyList<PaymentListItemDto>>.Success(response);
+        return Result<PagedResult<PaymentListItemDto>>.Success(
+            new PagedResult<PaymentListItemDto>(
+                response,
+                page.PageNumber,
+                page.PageSize,
+                totalCount));
     }
 }

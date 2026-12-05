@@ -26,9 +26,6 @@ public sealed class FakeUserRepository : IUserRepository
     public Task<User?> GetByEmailAsync(Email email, CancellationToken ct = default)
         => Task.FromResult(_users.Values.FirstOrDefault(u => u.Email.Value == email.Value));
 
-    public Task<User?> GetByUsernameAsync(Username username, CancellationToken ct = default)
-        => Task.FromResult(_users.Values.FirstOrDefault(u => u.Username.Value == username.Value));
-
     public Task<User?> GetByIdAsync(Guid id, CancellationToken ct = default)
         => Task.FromResult(_users.GetValueOrDefault(id));
 

@@ -1,11 +1,12 @@
-﻿using Application.Features.Payments;
+using Application.Features.Payments;
 using Application.Features.Payments.Queries;
 using Application.Payments.Commands.ProcessPayment;
 using Application.Payments.Commands.RefundPayment;
+using Domain.SharedKernel;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 [ApiController]
 [Route("api/payments")]
@@ -56,14 +57,16 @@ public sealed class PaymentsController : ApiController
     // PAYMENT HISTORY
     // =========================================================
     [HttpGet("history")]
-    [ProducesResponseType(typeof(IReadOnlyList<PaymentListItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(PagedResult<PaymentListItemDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPaymentHistory(
         [FromQuery] Guid? invoiceId,
         [FromQuery] string? status,
-        CancellationToken ct)
+        CancellationToken ct,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20)
     {
         var result = await _sender.Send(
-            new GetPaymentHistoryQuery(invoiceId, status), ct);
+            new GetPaymentHistoryQuery(invoiceId, status, pageNumber, pageSize), ct);
 
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }

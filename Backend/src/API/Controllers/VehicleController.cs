@@ -1,4 +1,4 @@
-﻿using Application.Features.Vehicle.Commands.CompleteMaintenance;
+using Application.Features.Vehicle.Commands.CompleteMaintenance;
 using Application.Features.Vehicle.Commands.RecordFuelConsumption;
 using Application.Features.Vehicle.Commands.RegisterNewVehicle;
 using Application.Features.Vehicle.Commands.RescheduleMaintenance;
@@ -10,7 +10,7 @@ using Domain.SharedKernel;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
-namespace WebApi.Controllers;
+namespace API.Controllers;
 
 public class VehiclesController : ApiController
 {

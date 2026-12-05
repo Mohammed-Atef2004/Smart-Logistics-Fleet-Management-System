@@ -17,7 +17,7 @@ public sealed class FakeInventoryItemRepository : IInventoryItemRepository
 
     public int TrackedLookups { get; private set; }
 
-    public IQueryable<InventoryItem> EntityQuery => _items.Values.AsQueryable();
+    public IQueryable<InventoryItem> EntityQuery => _items.Values.AsAsyncQueryable();
 
     public FakeInventoryItemRepository(params InventoryItem[] seed)
     {

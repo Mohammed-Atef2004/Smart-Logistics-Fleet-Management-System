@@ -21,7 +21,7 @@ public sealed class FakeShiftRepository : IShiftRepository
     /// <summary>Shifts passed to <see cref="AddAsync"/> by the code under test.</summary>
     public List<Shift> Added { get; } = [];
 
-    public IQueryable<Shift> EntityQuery => _shifts.Values.AsQueryable();
+    public IQueryable<Shift> EntityQuery => _shifts.Values.AsAsyncQueryable();
 
     public FakeShiftRepository(params Shift[] seed)
     {
@@ -34,26 +34,6 @@ public sealed class FakeShiftRepository : IShiftRepository
 
     public Task<Shift?> GetByIdAsync(ShiftId id, CancellationToken cancellationToken = default)
         => Task.FromResult(_shifts.TryGetValue(id.Value, out var shift) ? shift : null);
-
-    public Task<IReadOnlyList<Shift>> ListAsync(
-        Guid? driverId = null,
-        ShiftStatus? status = null,
-        CancellationToken cancellationToken = default)
-    {
-        var query = _shifts.Values.AsEnumerable();
-
-        if (driverId is { } driver)
-            query = query.Where(s => s.DriverId.Value == driver);
-
-        if (status is { } shiftStatus)
-            query = query.Where(s => s.Status == shiftStatus);
-
-        IReadOnlyList<Shift> result = query
-            .OrderBy(s => s.ShiftStart)
-            .ToList();
-
-        return Task.FromResult(result);
-    }
 
     public Task AddAsync(Shift entity)
     {

@@ -1,17 +1,26 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { WarehouseDetails, WarehouseListItem } from '../../models/api.models';
+import { PagedResult, WarehouseDetails, WarehouseListItem } from '../../models/api.models';
 
 @Injectable({ providedIn: 'root' })
 export class WarehousesService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/warehouses`;
 
-  getAll(activeOnly = true): Observable<WarehouseListItem[]> {
-    const params = new HttpParams().set('activeOnly', String(activeOnly));
-    return this.http.get<WarehouseListItem[]>(this.baseUrl, { params });
+  getAll(
+    activeOnly = true,
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<WarehouseListItem[]> {
+    const params = new HttpParams()
+      .set('activeOnly', String(activeOnly))
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    return this.http
+      .get<PagedResult<WarehouseListItem>>(this.baseUrl, { params })
+      .pipe(map(page => page.items));
   }
 
   getById(id: string): Observable<WarehouseDetails> {
