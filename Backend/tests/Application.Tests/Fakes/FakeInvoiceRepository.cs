@@ -42,6 +42,4 @@ public sealed class FakeInvoiceRepository : IInvoiceRepository
     }
 
     public void Update(Invoice entity) => _invoices[entity.Id.Id] = entity;
-
-    public Task<int> CountAsync() => Task.FromResult(_invoices.Count);
 }

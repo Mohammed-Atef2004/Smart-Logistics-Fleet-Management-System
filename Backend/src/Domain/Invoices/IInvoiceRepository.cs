@@ -22,6 +22,4 @@ public interface IInvoiceRepository
 
     Task AddAsync(Invoice entity);
     void Update(Invoice entity);
-
-    Task<int> CountAsync();
 }

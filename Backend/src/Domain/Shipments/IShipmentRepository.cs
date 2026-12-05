@@ -1,5 +1,4 @@
-﻿using Domain.Shipments.Enums;
-using Domain.Shipments.ValueObjects;
+﻿using Domain.Shipments.ValueObjects;
 
 namespace Domain.Shipments;
 
@@ -18,14 +17,6 @@ public interface IShipmentRepository
     /// method - otherwise the change is silently discarded on SaveChanges.
     /// </summary>
     Task<Shipment?> GetByIdAsync(ShipmentId id, CancellationToken ct = default);
-
-    /// <summary>
-    /// Read-side listing, optionally filtered by status, newest first. Kept on
-    /// the repository so the Application layer does not need EF Core.
-    /// </summary>
-    Task<IReadOnlyList<Shipment>> ListAsync(
-        ShipmentStatus? status = null,
-        CancellationToken ct = default);
 
     Task<Shipment?> GetByTrackingNumberAsync(string trackingNumber, CancellationToken ct = default);
 

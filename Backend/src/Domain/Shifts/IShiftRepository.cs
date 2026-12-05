@@ -1,5 +1,4 @@
 ﻿using Domain.Drivers.ValueObjects;
-using Domain.Shifts.Enums;
 using Domain.Shifts.ValueObjects;
 
 namespace Domain.Shifts;
@@ -19,16 +18,6 @@ public interface IShiftRepository
     /// method - otherwise the change is silently discarded on SaveChanges.
     /// </summary>
     Task<Shift?> GetByIdAsync(ShiftId id, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Read-side listing with optional filters, ordered by start time.
-    /// Kept on the repository so the Application layer does not have to
-    /// depend on EF Core's async materialization to page through shifts.
-    /// </summary>
-    Task<IReadOnlyList<Shift>> ListAsync(
-        Guid? driverId = null,
-        ShiftStatus? status = null,
-        CancellationToken cancellationToken = default);
 
     Task AddAsync(Shift entity);
 

@@ -30,22 +30,6 @@ public sealed class FakeShipmentRepository : IShipmentRepository
     public Task<Shipment?> GetByIdAsync(ShipmentId id, CancellationToken ct = default) =>
         Task.FromResult(_shipments.TryGetValue(id.Value, out var shipment) ? shipment : null);
 
-    public Task<IReadOnlyList<Shipment>> ListAsync(
-        ShipmentStatus? status = null,
-        CancellationToken ct = default)
-    {
-        var query = _shipments.Values.AsEnumerable();
-
-        if (status is { } value)
-            query = query.Where(s => s.Status == value);
-
-        IReadOnlyList<Shipment> result = query
-            .OrderByDescending(s => s.CreatedAt)
-            .ToList();
-
-        return Task.FromResult(result);
-    }
-
     public Task<Shipment?> GetByTrackingNumberAsync(
         string trackingNumber,
         CancellationToken ct = default) =>
