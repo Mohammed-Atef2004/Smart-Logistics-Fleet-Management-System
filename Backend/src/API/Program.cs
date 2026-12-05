@@ -1,14 +1,17 @@
 using API.Errors;
 using API.Exceptions;
 using API.Observability;
+using API.Security;
 using Application.Common.Interfaces;
 using Application;
 using Infrastructure.Identity;
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Data;
 using Infrastructure.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Console;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +19,7 @@ using Microsoft.OpenApi;
 using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using System.Text.Json;
+using System.Threading.RateLimiting;
 using API.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
@@ -124,7 +128,8 @@ namespace API
             // route traffic to an API that cannot serve it.
             builder.Services
                 .AddHealthChecks()
-                .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
+                .AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
+                .AddCheck<DistributedCacheHealthCheck>("distributed-cache", tags: ["ready"]);
 
             builder.Services.AddAutoMapper(cfg =>
                 cfg.AddMaps(typeof(ApplicationAssemblyMarker).Assembly));
@@ -232,18 +237,61 @@ namespace API
             // ==========================
             // 6. CORS Angular Frontend)
             // ==========================
+            // Origins come from configuration so a deployment can allow its
+            // real frontend host without a code change. The localhost default
+            // keeps `dotnet run` + `ng serve` working out of the box.
+            var allowedOrigins = builder.Configuration
+                .GetSection("Cors:AllowedOrigins")
+                .Get<string[]>() ?? ["http://localhost:4200"];
+
             builder.Services.AddCors(options =>
             {
                 options.AddPolicy("AllowAngular", policy =>
                 {
-                    policy.WithOrigins("http://localhost:4200")
+                    policy.WithOrigins(allowedOrigins)
                           .AllowAnyHeader()
                           .AllowAnyMethod()
                           .AllowCredentials();
                 });
             });
 
-            builder.Services.AddAuthorization();
+            // ==========================
+            // 6b. Rate limiting
+            // ==========================
+            // Only the anonymous authentication endpoints are throttled. The
+            // partition is the client IP, so one abusive caller cannot lock
+            // other users out.
+            var authPermitLimit = builder.Configuration
+                .GetValue("RateLimiting:Auth:PermitLimit", 10);
+            var authWindowSeconds = builder.Configuration
+                .GetValue("RateLimiting:Auth:WindowSeconds", 60);
+
+            builder.Services.AddRateLimiter(options =>
+            {
+                options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+                options.AddPolicy(RateLimitPolicies.Authentication, httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = authPermitLimit,
+                            Window = TimeSpan.FromSeconds(authWindowSeconds),
+                            QueueLimit = 0,
+                            AutoReplenishment = true,
+                        }));
+            });
+
+            // Authenticated by default: a new controller is protected unless it
+            // explicitly opts out with [AllowAnonymous]. The anonymous slice of
+            // the API (register/login/confirm-email/... and the health probes)
+            // opts out deliberately.
+            builder.Services.AddAuthorization(options =>
+            {
+                options.FallbackPolicy = new AuthorizationPolicyBuilder()
+                    .RequireAuthenticatedUser()
+                    .Build();
+            });
 
             var app = builder.Build();
 
@@ -281,6 +329,8 @@ namespace API
             app.UseHttpsRedirection();
             app.UseCors("AllowAngular");
 
+            app.UseRateLimiter();
+
             app.UseAuthentication();
 
             app.UseMiddleware<BlacklistMiddleware>();
@@ -289,14 +339,16 @@ namespace API
 
             app.MapControllers();
 
+            // Health probes are infrastructure endpoints: they must stay
+            // reachable without a token because the caller is the orchestrator.
             app.MapHealthChecks("/health/live", new HealthCheckOptions
             {
                 Predicate = _ => false,
-            });
+            }).AllowAnonymous();
             app.MapHealthChecks("/health/ready", new HealthCheckOptions
             {
                 Predicate = check => check.Tags.Contains("ready"),
-            });
+            }).AllowAnonymous();
 
             app.Run();
         }

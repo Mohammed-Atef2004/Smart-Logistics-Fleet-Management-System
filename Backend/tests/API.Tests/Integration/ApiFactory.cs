@@ -59,6 +59,10 @@ public sealed class ApiFactory : WebApplicationFactory<API.Program>
                 ["Redis:ConnectionString"] = "",
                 ["Observability:OtlpEndpoint"] = "",
                 ["Logging:UseJsonConsole"] = "false",
+                // Pin the auth limit so the rate-limit test does not depend on
+                // production defaults.
+                ["RateLimiting:Auth:PermitLimit"] = "10",
+                ["RateLimiting:Auth:WindowSeconds"] = "60",
             }));
 
         builder.ConfigureTestServices(services =>

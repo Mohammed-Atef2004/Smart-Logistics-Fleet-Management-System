@@ -1,4 +1,5 @@
 ﻿using API.Errors;
+using API.Security;
 using Application.Features.Users.Commands.Authentication.ConfirmEmail;
 using Application.Features.Users.Commands.Authentication.ConfirmEmailChange;
 using Application.Features.Users.Commands.Authentication.ForgotPassword;
@@ -12,6 +13,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using System.Text;
 
@@ -40,6 +42,7 @@ namespace API.Controllers
 
         [HttpPost("register")]
         [AllowAnonymous]
+        [EnableRateLimiting(RateLimitPolicies.Authentication)]
         public async Task<IActionResult> Register([FromBody] RegisterUserCommand command, CancellationToken cancellationToken)
         {
             var result = await _mediator.Send(command, cancellationToken);
@@ -50,6 +53,7 @@ namespace API.Controllers
 
         [HttpPost("login")]
         [AllowAnonymous]
+        [EnableRateLimiting(RateLimitPolicies.Authentication)]
         public async Task<IActionResult> Login([FromBody] LoginCommand command, CancellationToken cancellationToken)
         {
             var result = await _mediator.Send(command, cancellationToken);
@@ -62,6 +66,7 @@ namespace API.Controllers
         // so the UserId is sent in the body instead of read from the token
         [HttpPost("verify-2fa-login")]
         [AllowAnonymous]
+        [EnableRateLimiting(RateLimitPolicies.Authentication)]
         public async Task<IActionResult> VerifyTwoFactorLogin(
             [FromBody] VerifyTwoFactorLoginRequest request,
             CancellationToken ct)
@@ -121,6 +126,7 @@ namespace API.Controllers
 
         [HttpPost("forgot-password")]
         [AllowAnonymous]
+        [EnableRateLimiting(RateLimitPolicies.Authentication)]
         public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordCommand command, CancellationToken ct)
         {
             var result = await _mediator.Send(command, ct);
@@ -133,6 +139,7 @@ namespace API.Controllers
 
         [HttpPost("reset-password")]
         [AllowAnonymous]
+        [EnableRateLimiting(RateLimitPolicies.Authentication)]
         public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordCommand command, CancellationToken ct)
         {
             if (!Base64Url.TryDecode(command.Token, out var decodedBytes))

@@ -18,6 +18,7 @@ public static class ProblemTypes
     public const string NotAcceptable = BaseUri + "not-acceptable";
     public const string Conflict = BaseUri + "conflict";
     public const string UnsupportedMediaType = BaseUri + "unsupported-media-type";
+    public const string TooManyRequests = BaseUri + "too-many-requests";
     public const string Timeout = BaseUri + "timeout";
     public const string ServiceUnavailable = BaseUri + "service-unavailable";
     public const string InternalServerError = BaseUri + "internal-server-error";
@@ -38,6 +39,7 @@ public static class ProblemTypes
         406 => NotAcceptable,
         409 => Conflict,
         415 => UnsupportedMediaType,
+        429 => TooManyRequests,
         500 => InternalServerError,
         503 => ServiceUnavailable,
         504 => Timeout,
@@ -57,6 +59,7 @@ public static class ProblemTypes
         406 => "The requested representation is not acceptable",
         409 => "The request conflicts with the current state",
         415 => "The media type is not supported",
+        429 => "Too many requests",
         503 => "A required service is unavailable",
         504 => "The request timed out",
         _ => statusCode >= 500
