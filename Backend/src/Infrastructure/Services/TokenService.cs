@@ -105,10 +105,10 @@ public sealed class TokenService : ITokenService
         // deactivated or deleted account.
         // Link the identity record to the domain aggregate through IdentityId;
         // DomainUserId is optional metadata and is not populated for every user.
-        var domainUserIsUsable = await _db.DomainUsers
-            .AnyAsync(u => u.IdentityId == user.Id && u.IsActive && !u.IsDeleted, ct);
+        var domainUser = await _db.DomainUsers
+            .FirstOrDefaultAsync(u => u.IdentityId == user.Id && u.IsActive && !u.IsDeleted, ct);
 
-        if (!domainUserIsUsable)
+        if (domainUser is null)
             return null;
 
         var newTokenValue = GenerateSecureToken();
@@ -118,8 +118,8 @@ public sealed class TokenService : ITokenService
         var role = roles.FirstOrDefault() ?? "User";
 
         var claims = new TokenClaims(
-            UserId: user.Id,                  // IdentityId (string) - goes into the sub claim
-            DomainUserId: user.DomainUserId,  // Guid - goes into the domain_user_id claim
+            UserId: user.Id,              // IdentityId (string) - goes into the sub claim
+            DomainUserId: domainUser.Id,  // Guid - goes into the domain_user_id claim
             Email: user.Email!,
             Username: user.UserName!,
             Role: role);
@@ -139,7 +139,8 @@ public sealed class TokenService : ITokenService
             AccessToken: GenerateAccessToken(claims),
             RefreshToken: newTokenValue,
             AccessTokenExpiresAt: DateTime.UtcNow.AddMinutes(_options.AccessTokenMinutes),
-            RefreshTokenExpiresAt: user.RefreshTokenExpiryTime);
+            RefreshTokenExpiresAt: user.RefreshTokenExpiryTime,
+            UserId: domainUser.Id);
     }
 
     public async Task RevokeRefreshTokenAsync(string userId, CancellationToken ct = default)

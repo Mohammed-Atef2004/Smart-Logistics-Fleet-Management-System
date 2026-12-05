@@ -169,6 +169,16 @@ export interface VerifyTwoFactorLoginResponse {
   userId: string;
 }
 
+export interface RefreshTokenRequest {
+  refreshToken: string;
+}
+
+export interface RefreshTokenResponse {
+  token: string;
+  refreshToken: string;
+  userId: string;
+}
+
 export interface ForgotPasswordRequest {
   email: string;
 }
