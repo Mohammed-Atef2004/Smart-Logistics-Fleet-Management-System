@@ -5,6 +5,7 @@ using Application.Features.Users.Commands.Authentication.ConfirmEmailChange;
 using Application.Features.Users.Commands.Authentication.ForgotPassword;
 using Application.Features.Users.Commands.Authentication.Login;
 using Application.Features.Users.Commands.Authentication.Logout;
+using Application.Features.Users.Commands.Authentication.RefreshToken;
 using Application.Features.Users.Commands.Authentication.Register;
 using Application.Features.Users.Commands.Authentication.ResetPassword;
 using Application.Features.Users.Commands.Authentication.VerifyTwoFactorLogin;
@@ -74,6 +75,23 @@ namespace API.Controllers
             var result = await _mediator.Send(
                 new VerifyTwoFactorLoginCommand(request.UserId, request.TotpCode), ct);
 
+            if (result.IsSuccess)
+                return Ok(result);
+
+            return this.ToProblemResult(result);
+        }
+
+        // Anonymous: the caller has no valid access token any more. The
+        // refresh token itself is the credential and is rotated on success,
+        // so replaying an old value fails with a 401 Problem Details.
+        [HttpPost("refresh-token")]
+        [AllowAnonymous]
+        [EnableRateLimiting(RateLimitPolicies.Authentication)]
+        public async Task<IActionResult> RefreshToken(
+            [FromBody] RefreshTokenCommand command,
+            CancellationToken ct)
+        {
+            var result = await _mediator.Send(command, ct);
             if (result.IsSuccess)
                 return Ok(result);
 

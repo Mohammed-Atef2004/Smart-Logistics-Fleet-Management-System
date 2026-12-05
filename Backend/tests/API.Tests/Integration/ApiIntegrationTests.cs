@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -121,6 +122,46 @@ public class ApiIntegrationTests
         identity.RefreshToken.Should().NotBe(login.RefreshToken);
         identity.RefreshToken.Should().Be(
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(login.RefreshToken))));
+    }
+
+    [Fact]
+    public async Task Refresh_token_rotates_and_authorizes_the_new_access_token()
+    {
+        await using var factory = new ApiFactory();
+        var login = await factory.LoginAsync();
+
+        var response = await factory.CreateClient().PostAsJsonAsync(
+            "/api/authentication/refresh-token",
+            new { refreshToken = login.RefreshToken });
+
+        response.StatusCode.Should().Be(
+            HttpStatusCode.OK,
+            $"body={await response.Content.ReadAsStringAsync()}");
+
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var value = payload.RootElement.GetProperty("value");
+        var newAccessToken = value.GetProperty("token").GetString()!;
+        var newRefreshToken = value.GetProperty("refreshToken").GetString()!;
+
+        newAccessToken.Should().NotBeNullOrWhiteSpace();
+        newRefreshToken.Should().NotBe(login.RefreshToken);
+
+        // The freshly issued access token must be accepted by the pipeline.
+        var authorized = factory.CreateClient();
+        authorized.DefaultRequestHeaders.Authorization =
+            new AuthenticationHeaderValue("Bearer", newAccessToken);
+
+        var profile = await authorized.GetAsync("/api/profile");
+        profile.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // The presented token was rotated and can never be replayed.
+        var replayed = await factory.CreateClient().PostAsJsonAsync(
+            "/api/authentication/refresh-token",
+            new { refreshToken = login.RefreshToken });
+
+        replayed.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        replayed.Content.Headers.ContentType!.MediaType
+            .Should().Be("application/problem+json");
     }
 
     [Fact]

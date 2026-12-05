@@ -31,6 +31,8 @@ public static class ErrorStatusMapper
             ["User.NotAuthenticated"] = StatusCodes.Status401Unauthorized,
             // Wrong code during the login 2FA step is a failed authentication.
             ["User.Security.InvalidLoginCode"] = StatusCodes.Status401Unauthorized,
+            // An unknown/expired/rotated refresh token forces a fresh sign-in.
+            ["User.Security.InvalidRefreshToken"] = StatusCodes.Status401Unauthorized,
             ["Auth.TokenRevoked"] = StatusCodes.Status401Unauthorized,
             ["Auth.Unauthorized"] = StatusCodes.Status401Unauthorized,
             ["Auth.Forbidden"] = StatusCodes.Status403Forbidden,
