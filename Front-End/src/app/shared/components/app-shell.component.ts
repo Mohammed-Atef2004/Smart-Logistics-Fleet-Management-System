@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ApiStatusService } from '../../core/services/api-status.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ThemeService } from '../../core/services/theme.service';
 import { AppIconComponent } from './app-icon.component';
 
 interface NavGroup {
@@ -96,6 +97,15 @@ interface NavGroup {
             </form>
           </div>
           <div class="topbar-right">
+            <button
+              type="button"
+              class="theme-toggle"
+              (click)="theme.toggle()"
+              [attr.aria-label]="theme.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+              [title]="theme.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+            >
+              <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" [size]="17" />
+            </button>
             <span
               class="api-pill"
               [class.api-pill--offline]="apiStatus.status() === 'offline'"
@@ -355,6 +365,31 @@ interface NavGroup {
       gap: 10px;
     }
 
+    .theme-toggle {
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+
+      &:hover {
+        background: var(--bg-surface);
+        border-color: var(--border-strong);
+        color: var(--text-primary);
+      }
+
+      &:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--primary-ring);
+      }
+    }
+
     .api-pill {
       display: inline-flex;
       align-items: center;
@@ -451,6 +486,7 @@ interface NavGroup {
 export class AppShellComponent {
   readonly auth = inject(AuthService);
   readonly apiStatus = inject(ApiStatusService);
+  readonly theme = inject(ThemeService);
   private readonly router = inject(Router);
 
   readonly collapsed = signal(false);
