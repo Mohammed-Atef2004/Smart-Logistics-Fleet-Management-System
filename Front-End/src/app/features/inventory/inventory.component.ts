@@ -7,6 +7,7 @@ import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { TableSkeletonComponent } from '../../shared/components/table-skeleton.component';
 import { ModalDirective } from '../../shared/directives/modal.directive';
 
 type ModalMode = null | 'create' | 'stock' | 'threshold' | 'info' | 'weight' | 'details';
@@ -14,7 +15,14 @@ type ModalMode = null | 'create' | 'stock' | 'threshold' | 'info' | 'weight' | '
 @Component({
   selector: 'app-inventory',
   standalone: true,
-  imports: [FormsModule, AppIconComponent, PaginationComponent, StatusBadgeComponent, ModalDirective],
+  imports: [
+    FormsModule,
+    AppIconComponent,
+    PaginationComponent,
+    StatusBadgeComponent,
+    TableSkeletonComponent,
+    ModalDirective
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -67,9 +75,10 @@ type ModalMode = null | 'create' | 'stock' | 'threshold' | 'info' | 'weight' | '
       </div>
 
       @if (loading()) {
-        <div class="empty-state"><p>Loading inventory...</p></div>
+        <app-table-skeleton [rows]="6" [columns]="6" />
       } @else if (filtered().length === 0) {
         <div class="empty-state">
+          <div class="empty-icon"><app-icon name="boxes" [size]="22" /></div>
           <h3>No inventory items found</h3>
           <p>Create an inventory SKU to track stock levels.</p>
         </div>
