@@ -16,6 +16,7 @@ import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 type ModalType =
   | null
@@ -30,7 +31,16 @@ type ModalType =
 @Component({
   selector: 'app-shipment-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    DatePipe,
+    CurrencyPipe,
+    AppIconComponent,
+    StatusBadgeComponent,
+    ModalDirective
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -225,7 +235,13 @@ type ModalType =
 
     @if (activeModal()) {
       <div class="modal-backdrop" (click)="activeModal.set(null)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          [appModalTitle]="modalTitle"
+          (closed)="activeModal.set(null)"
+          (click)="$event.stopPropagation()"
+        >
           @switch (activeModal()) {
             @case ('package') {
               <div class="modal-header">
@@ -469,6 +485,27 @@ export class ShipmentDetailComponent implements OnInit {
   readonly errorMsg = signal('');
   readonly shipment = signal<ShipmentDetailsDto | null>(null);
   readonly activeModal = signal<ModalType>(null);
+
+  get modalTitle(): string {
+    switch (this.activeModal()) {
+      case 'package':
+        return 'Add Package';
+      case 'carrier':
+        return 'Assign Carrier';
+      case 'address':
+        return 'Update Delivery Address';
+      case 'routePoint':
+        return 'Add Route Point';
+      case 'deliver':
+        return 'Mark Shipment Delivered';
+      case 'fail':
+        return 'Mark Delivery Failed';
+      case 'cancel':
+        return 'Cancel Shipment';
+      default:
+        return 'Shipment';
+    }
+  }
   readonly etaPrediction = signal<ShipmentEtaPredictionDto | null>(null);
   readonly etaLoading = signal(false);
 

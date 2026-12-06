@@ -5,14 +5,16 @@ import { InventoryService } from '../../core/services/api/inventory.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
+import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 type ModalMode = null | 'create' | 'stock' | 'threshold' | 'info' | 'weight' | 'details';
 
 @Component({
   selector: 'app-inventory',
   standalone: true,
-  imports: [FormsModule, AppIconComponent, StatusBadgeComponent],
+  imports: [FormsModule, AppIconComponent, PaginationComponent, StatusBadgeComponent, ModalDirective],
   template: `
     <div class="page-header">
       <div>
@@ -40,7 +42,7 @@ type ModalMode = null | 'create' | 'stock' | 'threshold' | 'info' | 'weight' | '
             type="button"
             class="filter-pill"
             [class.active]="activeOnly()"
-            (click)="activeOnly.set(true); load()"
+            (click)="setActiveOnly(true)"
           >
             Active Only
           </button>
@@ -48,7 +50,7 @@ type ModalMode = null | 'create' | 'stock' | 'threshold' | 'info' | 'weight' | '
             type="button"
             class="filter-pill"
             [class.active]="!activeOnly()"
-            (click)="activeOnly.set(false); load()"
+            (click)="setActiveOnly(false)"
           >
             Include Inactive
           </button>
@@ -119,11 +121,26 @@ type ModalMode = null | 'create' | 'stock' | 'threshold' | 'info' | 'weight' | '
           </table>
         </div>
       }
+
+      <app-pagination
+        [page]="page()"
+        [pageSize]="pageSize"
+        [totalCount]="totalCount()"
+        [totalPages]="totalPages()"
+        [disabled]="loading()"
+        (pageChange)="goToPage($event)"
+      />
     </div>
 
     @if (modal()) {
       <div class="modal-backdrop" (click)="modal.set(null)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          [appModalTitle]="modalTitle"
+          (closed)="modal.set(null)"
+          (click)="$event.stopPropagation()"
+        >
           @switch (modal()) {
             @case ('create') {
               <div class="modal-header">
@@ -316,12 +333,35 @@ export class InventoryComponent implements OnInit {
   readonly items = signal<InventoryItemListDto[]>([]);
   readonly activeOnly = signal(true);
   readonly searchTerm = signal('');
+  readonly page = signal(1);
+  readonly totalPages = signal(0);
+  readonly totalCount = signal(0);
+  readonly pageSize = 20;
   readonly modal = signal<ModalMode>(null);
   readonly activeItem = signal<InventoryItemListDto | null>(null);
   readonly itemDetails = signal<InventoryItemDetailsDto | null>(null);
   readonly detailError = signal('');
 
   readonly extractId = extractId;
+
+  get modalTitle(): string {
+    switch (this.modal()) {
+      case 'create':
+        return 'Create Inventory Item';
+      case 'stock':
+        return this.stockOp === 'add' ? 'Add Stock Units' : 'Remove Stock Units';
+      case 'threshold':
+        return 'Adjust Reorder Threshold';
+      case 'info':
+        return 'Update Product Info';
+      case 'weight':
+        return 'Update Weight';
+      case 'details':
+        return 'Inventory Item Details';
+      default:
+        return 'Inventory';
+    }
+  }
 
   readonly filtered = computed(() => {
     const q = this.searchTerm().trim().toLowerCase();
@@ -353,9 +393,12 @@ export class InventoryComponent implements OnInit {
   load(): void {
     this.loading.set(true);
     this.errorMsg.set('');
-    this.api.getAll(this.activeOnly()).subscribe({
-      next: (data) => {
-        this.items.set(data);
+    this.api.getPage(this.activeOnly(), this.page(), this.pageSize).subscribe({
+      next: (result) => {
+        this.items.set(result.items);
+        this.page.set(result.pageNumber);
+        this.totalPages.set(result.totalPages);
+        this.totalCount.set(result.totalCount);
         this.loading.set(false);
       },
       error: (err) => {
@@ -363,6 +406,17 @@ export class InventoryComponent implements OnInit {
         this.errorMsg.set(parseApiError(err));
       }
     });
+  }
+
+  setActiveOnly(activeOnly: boolean): void {
+    this.activeOnly.set(activeOnly);
+    this.page.set(1);
+    this.load();
+  }
+
+  goToPage(page: number): void {
+    this.page.set(page);
+    this.load();
   }
 
   openCreate(): void {

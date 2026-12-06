@@ -13,18 +13,26 @@ export class InventoryService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/inventory`;
 
+  getPage(
+    activeOnly = true,
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<PagedResult<InventoryItemListDto>> {
+    const params = new HttpParams()
+      .set('activeOnly', String(activeOnly))
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    return this.http.get<PagedResult<InventoryItemListDto>>(this.baseUrl, { params });
+  }
+
   getAll(
     activeOnly = true,
     pageNumber = 1,
     pageSize = 20
   ): Observable<InventoryItemListDto[]> {
-    const params = new HttpParams()
-      .set('activeOnly', String(activeOnly))
-      .set('pageNumber', String(pageNumber))
-      .set('pageSize', String(pageSize));
-    return this.http
-      .get<PagedResult<InventoryItemListDto>>(this.baseUrl, { params })
-      .pipe(map(page => page.items));
+    return this.getPage(activeOnly, pageNumber, pageSize).pipe(
+      map((page) => page.items)
+    );
   }
 
   getById(id: string): Observable<InventoryItemDetailsDto> {

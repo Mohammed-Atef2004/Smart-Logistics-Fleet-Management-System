@@ -6,12 +6,21 @@ import { WarehousesService } from '../../core/services/api/warehouses.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
+import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
   selector: 'app-warehouses-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, AppIconComponent, StatusBadgeComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    AppIconComponent,
+    PaginationComponent,
+    StatusBadgeComponent,
+    ModalDirective
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -39,7 +48,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
             type="button"
             class="filter-pill"
             [class.active]="activeOnly()"
-            (click)="activeOnly.set(true); load()"
+            (click)="setActiveOnly(true)"
           >
             Active Only
           </button>
@@ -47,7 +56,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
             type="button"
             class="filter-pill"
             [class.active]="!activeOnly()"
-            (click)="activeOnly.set(false); load()"
+            (click)="setActiveOnly(false)"
           >
             Include Inactive
           </button>
@@ -99,11 +108,26 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           </table>
         </div>
       }
+
+      <app-pagination
+        [page]="page()"
+        [pageSize]="pageSize"
+        [totalCount]="totalCount()"
+        [totalPages]="totalPages()"
+        [disabled]="loading()"
+        (pageChange)="goToPage($event)"
+      />
     </div>
 
     @if (showCreate()) {
       <div class="modal-backdrop" (click)="showCreate.set(false)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Create Warehouse"
+          (closed)="showCreate.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Create Warehouse</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showCreate.set(false)">
@@ -154,6 +178,10 @@ export class WarehousesListComponent implements OnInit {
   readonly warehouses = signal<WarehouseListItem[]>([]);
   readonly activeOnly = signal(true);
   readonly showCreate = signal(false);
+  readonly page = signal(1);
+  readonly totalPages = signal(0);
+  readonly totalCount = signal(0);
+  readonly pageSize = 20;
 
   readonly extractId = extractId;
 
@@ -166,9 +194,12 @@ export class WarehousesListComponent implements OnInit {
   load(): void {
     this.loading.set(true);
     this.errorMsg.set('');
-    this.api.getAll(this.activeOnly()).subscribe({
-      next: (data) => {
-        this.warehouses.set(data);
+    this.api.getPage(this.activeOnly(), this.page(), this.pageSize).subscribe({
+      next: (result) => {
+        this.warehouses.set(result.items);
+        this.page.set(result.pageNumber);
+        this.totalPages.set(result.totalPages);
+        this.totalCount.set(result.totalCount);
         this.loading.set(false);
       },
       error: (err) => {
@@ -176,6 +207,17 @@ export class WarehousesListComponent implements OnInit {
         this.errorMsg.set(parseApiError(err));
       }
     });
+  }
+
+  setActiveOnly(activeOnly: boolean): void {
+    this.activeOnly.set(activeOnly);
+    this.page.set(1);
+    this.load();
+  }
+
+  goToPage(page: number): void {
+    this.page.set(page);
+    this.load();
   }
 
   createWarehouse(): void {
