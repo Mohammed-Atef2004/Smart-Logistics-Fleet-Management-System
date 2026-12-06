@@ -9,13 +9,15 @@ export class InvoicesService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/invoice`;
 
-  getAll(pageNumber = 1, pageSize = 20): Observable<InvoiceDto[]> {
+  getPage(pageNumber = 1, pageSize = 20): Observable<PagedResult<InvoiceDto>> {
     const params = new HttpParams()
       .set('pageNumber', String(pageNumber))
       .set('pageSize', String(pageSize));
-    return this.http
-      .get<PagedResult<InvoiceDto>>(this.baseUrl, { params })
-      .pipe(map(page => page.items));
+    return this.http.get<PagedResult<InvoiceDto>>(this.baseUrl, { params });
+  }
+
+  getAll(pageNumber = 1, pageSize = 20): Observable<InvoiceDto[]> {
+    return this.getPage(pageNumber, pageSize).pipe(map((page) => page.items));
   }
 
   getById(invoiceId: string): Observable<InvoiceDto> {

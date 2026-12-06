@@ -15,13 +15,27 @@ export class ClaimsService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/claims`;
 
-  getPending(pageNumber = 1, pageSize = 20): Observable<ClaimSummaryDto[]> {
+  getPendingPage(pageNumber = 1, pageSize = 20): Observable<PagedResult<ClaimSummaryDto>> {
     const params = new HttpParams()
       .set('pageNumber', String(pageNumber))
       .set('pageSize', String(pageSize));
-    return this.http
-      .get<PagedResult<ClaimSummaryDto>>(`${this.baseUrl}/pending`, { params })
-      .pipe(map(page => page.items));
+    return this.http.get<PagedResult<ClaimSummaryDto>>(`${this.baseUrl}/pending`, { params });
+  }
+
+  getPending(pageNumber = 1, pageSize = 20): Observable<ClaimSummaryDto[]> {
+    return this.getPendingPage(pageNumber, pageSize).pipe(map((page) => page.items));
+  }
+
+  getByStatusPage(
+    status: ClaimStatus,
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<PagedResult<ClaimSummaryDto>> {
+    const params = new HttpParams()
+      .set('status', String(status))
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    return this.http.get<PagedResult<ClaimSummaryDto>>(this.baseUrl, { params });
   }
 
   getByStatus(
@@ -29,13 +43,9 @@ export class ClaimsService {
     pageNumber = 1,
     pageSize = 20
   ): Observable<ClaimSummaryDto[]> {
-    const params = new HttpParams()
-      .set('status', String(status))
-      .set('pageNumber', String(pageNumber))
-      .set('pageSize', String(pageSize));
-    return this.http
-      .get<PagedResult<ClaimSummaryDto>>(this.baseUrl, { params })
-      .pipe(map(page => page.items));
+    return this.getByStatusPage(status, pageNumber, pageSize).pipe(
+      map((page) => page.items)
+    );
   }
 
   getById(id: string): Observable<ClaimDto> {

@@ -9,13 +9,15 @@ export class DriversService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/drivers`;
 
-  getAll(pageNumber = 1, pageSize = 20): Observable<DriverDto[]> {
+  getPage(pageNumber = 1, pageSize = 20): Observable<PagedResult<DriverDto>> {
     const params = new HttpParams()
       .set('pageNumber', String(pageNumber))
       .set('pageSize', String(pageSize));
-    return this.http
-      .get<PagedResult<DriverDto>>(this.baseUrl, { params })
-      .pipe(map(page => page.items));
+    return this.http.get<PagedResult<DriverDto>>(this.baseUrl, { params });
+  }
+
+  getAll(pageNumber = 1, pageSize = 20): Observable<DriverDto[]> {
+    return this.getPage(pageNumber, pageSize).pipe(map((page) => page.items));
   }
 
   getById(driverId: string): Observable<DriverDto> {

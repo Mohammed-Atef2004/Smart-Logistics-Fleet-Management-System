@@ -9,20 +9,29 @@ export class ShiftsService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/shifts`;
 
+  getPage(
+    driverId?: string,
+    status?: ShiftStatus | '',
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<PagedResult<ShiftDto>> {
+    let params = new HttpParams()
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    if (driverId) params = params.set('driverId', driverId);
+    if (status !== undefined && status !== '') params = params.set('status', String(status));
+    return this.http.get<PagedResult<ShiftDto>>(this.baseUrl, { params });
+  }
+
   getAll(
     driverId?: string,
     status?: ShiftStatus | '',
     pageNumber = 1,
     pageSize = 20
   ): Observable<ShiftDto[]> {
-    let params = new HttpParams()
-      .set('pageNumber', String(pageNumber))
-      .set('pageSize', String(pageSize));
-    if (driverId) params = params.set('driverId', driverId);
-    if (status !== undefined && status !== '') params = params.set('status', String(status));
-    return this.http
-      .get<PagedResult<ShiftDto>>(this.baseUrl, { params })
-      .pipe(map(page => page.items));
+    return this.getPage(driverId, status, pageNumber, pageSize).pipe(
+      map((page) => page.items)
+    );
   }
 
   getById(shiftId: string): Observable<ShiftDto> {

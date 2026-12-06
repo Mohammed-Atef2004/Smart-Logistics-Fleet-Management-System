@@ -8,11 +8,12 @@ import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
   selector: 'app-vehicles',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, AppIconComponent, StatusBadgeComponent],
+  imports: [FormsModule, RouterLink, DatePipe, AppIconComponent, StatusBadgeComponent, ModalDirective],
   template: `
     <div class="page-header">
       <div>
@@ -100,7 +101,13 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 
     @if (showRegister()) {
       <div class="modal-backdrop" (click)="showRegister.set(false)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Register New Vehicle"
+          (closed)="showRegister.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Register New Vehicle</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showRegister.set(false)">

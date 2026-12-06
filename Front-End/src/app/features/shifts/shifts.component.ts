@@ -7,12 +7,21 @@ import { ShiftsService } from '../../core/services/api/shifts.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
+import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
   selector: 'app-shifts',
   standalone: true,
-  imports: [FormsModule, DatePipe, AppIconComponent, StatusBadgeComponent],
+  imports: [
+    FormsModule,
+    DatePipe,
+    AppIconComponent,
+    PaginationComponent,
+    StatusBadgeComponent,
+    ModalDirective
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -41,7 +50,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
               type="button"
               class="filter-pill"
               [class.active]="selectedStatus() === opt.value"
-              (click)="selectedStatus.set(opt.value); load()"
+              (click)="setStatus(opt.value)"
             >
               {{ opt.label }}
             </button>
@@ -50,7 +59,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
         <select
           class="driver-filter"
           [ngModel]="selectedDriverId()"
-          (ngModelChange)="selectedDriverId.set($event); load()"
+          (ngModelChange)="setDriver($event)"
         >
           <option value="">All Drivers</option>
           @for (d of drivers(); track d.id) {
@@ -111,11 +120,26 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           </table>
         </div>
       }
+
+      <app-pagination
+        [page]="page()"
+        [pageSize]="pageSize"
+        [totalCount]="totalCount()"
+        [totalPages]="totalPages()"
+        [disabled]="loading()"
+        (pageChange)="goToPage($event)"
+      />
     </div>
 
     @if (showCreate()) {
       <div class="modal-backdrop" (click)="showCreate.set(false)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Create Shift"
+          (closed)="showCreate.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Create Shift</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showCreate.set(false)">
@@ -153,7 +177,13 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 
     @if (rescheduleShift()) {
       <div class="modal-backdrop" (click)="rescheduleShift.set(null)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Reschedule Shift"
+          (closed)="rescheduleShift.set(null)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Reschedule Shift</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="rescheduleShift.set(null)">
@@ -208,6 +238,10 @@ export class ShiftsComponent implements OnInit {
   readonly drivers = signal<DriverDto[]>([]);
   readonly selectedStatus = signal<ShiftStatus | ''>('');
   readonly selectedDriverId = signal('');
+  readonly page = signal(1);
+  readonly totalPages = signal(0);
+  readonly totalCount = signal(0);
+  readonly pageSize = 20;
   readonly showCreate = signal(false);
   readonly rescheduleShift = signal<ShiftDto | null>(null);
 
@@ -234,16 +268,43 @@ export class ShiftsComponent implements OnInit {
   load(): void {
     this.loading.set(true);
     this.errorMsg.set('');
-    this.api.getAll(this.selectedDriverId() || undefined, this.selectedStatus()).subscribe({
-      next: (data) => {
-        this.shifts.set(data);
-        this.loading.set(false);
-      },
-      error: (err) => {
-        this.loading.set(false);
-        this.errorMsg.set(parseApiError(err));
-      }
-    });
+    this.api
+      .getPage(
+        this.selectedDriverId() || undefined,
+        this.selectedStatus(),
+        this.page(),
+        this.pageSize
+      )
+      .subscribe({
+        next: (result) => {
+          this.shifts.set(result.items);
+          this.page.set(result.pageNumber);
+          this.totalPages.set(result.totalPages);
+          this.totalCount.set(result.totalCount);
+          this.loading.set(false);
+        },
+        error: (err) => {
+          this.loading.set(false);
+          this.errorMsg.set(parseApiError(err));
+        }
+      });
+  }
+
+  setStatus(status: ShiftStatus | ''): void {
+    this.selectedStatus.set(status);
+    this.page.set(1);
+    this.load();
+  }
+
+  setDriver(driverId: string): void {
+    this.selectedDriverId.set(driverId);
+    this.page.set(1);
+    this.load();
+  }
+
+  goToPage(page: number): void {
+    this.page.set(page);
+    this.load();
   }
 
   driverName(driverId: string): string {

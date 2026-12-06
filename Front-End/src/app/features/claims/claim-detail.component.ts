@@ -10,11 +10,21 @@ import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
   selector: 'app-claim-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    RouterLink,
+    DatePipe,
+    CurrencyPipe,
+    AppIconComponent,
+    StatusBadgeComponent,
+    ModalDirective
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -185,7 +195,13 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 
     @if (showApprove()) {
       <div class="modal-backdrop" (click)="showApprove.set(false)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Approve Claim"
+          (closed)="showApprove.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Approve Claim</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showApprove.set(false)">
@@ -214,7 +230,13 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 
     @if (showReject()) {
       <div class="modal-backdrop" (click)="showReject.set(false)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Reject Claim"
+          (closed)="showReject.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Reject Claim</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showReject.set(false)">
