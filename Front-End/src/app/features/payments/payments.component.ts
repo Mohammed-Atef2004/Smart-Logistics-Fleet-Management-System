@@ -7,12 +7,22 @@ import { PaymentsService } from '../../core/services/api/payments.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
+import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
   selector: 'app-payments',
   standalone: true,
-  imports: [FormsModule, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
+  imports: [
+    FormsModule,
+    DatePipe,
+    CurrencyPipe,
+    AppIconComponent,
+    PaginationComponent,
+    StatusBadgeComponent,
+    ModalDirective
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -41,7 +51,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
               type="button"
               class="filter-pill"
               [class.active]="statusFilter() === st"
-              (click)="statusFilter.set(st); load()"
+              (click)="setStatusFilter(st)"
             >
               {{ st || 'All' }}
             </button>
@@ -54,7 +64,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
             placeholder="Filter by Invoice UUID..."
             [value]="invoiceFilter()"
             (input)="invoiceFilter.set($any($event.target).value)"
-            (keyup.enter)="load()"
+            (keyup.enter)="applyInvoiceFilter()"
             class="mono"
           />
         </div>
@@ -108,11 +118,26 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           </table>
         </div>
       }
+
+      <app-pagination
+        [page]="page()"
+        [pageSize]="pageSize"
+        [totalCount]="totalCount()"
+        [totalPages]="totalPages()"
+        [disabled]="loading()"
+        (pageChange)="goToPage($event)"
+      />
     </div>
 
     @if (showProcess()) {
       <div class="modal-backdrop" (click)="showProcess.set(false)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Process Payment"
+          (closed)="showProcess.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Process Payment</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showProcess.set(false)">
@@ -161,7 +186,13 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 
     @if (selectedDetails(); as d) {
       <div class="modal-backdrop" (click)="selectedDetails.set(null)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Transaction Details"
+          (closed)="selectedDetails.set(null)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Transaction Details</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="selectedDetails.set(null)">
@@ -200,6 +231,10 @@ export class PaymentsComponent implements OnInit {
   readonly payments = signal<PaymentListItemDto[]>([]);
   readonly statusFilter = signal('');
   readonly invoiceFilter = signal('');
+  readonly page = signal(1);
+  readonly totalPages = signal(0);
+  readonly totalCount = signal(0);
+  readonly pageSize = 20;
   readonly showProcess = signal(false);
   readonly selectedDetails = signal<PaymentDetailsDto | null>(null);
 
@@ -233,10 +268,18 @@ export class PaymentsComponent implements OnInit {
     this.loading.set(true);
     this.errorMsg.set('');
     this.api
-      .getHistory(this.invoiceFilter().trim() || undefined, this.statusFilter() || undefined)
+      .getHistoryPage(
+        this.invoiceFilter().trim() || undefined,
+        this.statusFilter() || undefined,
+        this.page(),
+        this.pageSize
+      )
       .subscribe({
-        next: (data) => {
-          this.payments.set(data);
+        next: (result) => {
+          this.payments.set(result.items);
+          this.page.set(result.pageNumber);
+          this.totalPages.set(result.totalPages);
+          this.totalCount.set(result.totalCount);
           this.loading.set(false);
         },
         error: (err) => {
@@ -244,6 +287,22 @@ export class PaymentsComponent implements OnInit {
           this.errorMsg.set(parseApiError(err));
         }
       });
+  }
+
+  setStatusFilter(status: string): void {
+    this.statusFilter.set(status);
+    this.page.set(1);
+    this.load();
+  }
+
+  applyInvoiceFilter(): void {
+    this.page.set(1);
+    this.load();
+  }
+
+  goToPage(page: number): void {
+    this.page.set(page);
+    this.load();
   }
 
   submitPayment(): void {

@@ -99,4 +99,10 @@ public static class UserErrors
     public static readonly Error TokenGenerationFailed =
         new("User.Security.TokenGenerationFailed",
             "An error occurred while generating the security token. Please try again.");
+
+    // A refresh token that is unknown, already rotated or expired. This is an
+    // authentication failure (401) because the caller must sign in again.
+    public static readonly Error InvalidRefreshToken =
+        new("User.Security.InvalidRefreshToken",
+            "The refresh token is invalid or has expired. Please sign in again.");
 }

@@ -7,12 +7,23 @@ import { DriversService } from '../../core/services/api/drivers.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
+import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
   selector: 'app-drivers-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, DecimalPipe, AppIconComponent, StatusBadgeComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    DatePipe,
+    DecimalPipe,
+    AppIconComponent,
+    PaginationComponent,
+    StatusBadgeComponent,
+    ModalDirective
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -101,11 +112,26 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           </table>
         </div>
       }
+
+      <app-pagination
+        [page]="page()"
+        [pageSize]="pageSize"
+        [totalCount]="totalCount()"
+        [totalPages]="totalPages()"
+        [disabled]="loading()"
+        (pageChange)="goToPage($event)"
+      />
     </div>
 
     @if (showHire()) {
       <div class="modal-backdrop" (click)="showHire.set(false)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Hire New Driver"
+          (closed)="showHire.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Hire New Driver</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showHire.set(false)">
@@ -155,6 +181,10 @@ export class DriversListComponent implements OnInit {
   readonly statusFilter = signal('All');
   readonly searchTerm = signal('');
   readonly showHire = signal(false);
+  readonly page = signal(1);
+  readonly totalPages = signal(0);
+  readonly totalCount = signal(0);
+  readonly pageSize = 20;
 
   hireForm = {
     fullName: '',
@@ -182,9 +212,12 @@ export class DriversListComponent implements OnInit {
   load(): void {
     this.loading.set(true);
     this.errorMsg.set('');
-    this.api.getAll().subscribe({
-      next: (data) => {
-        this.drivers.set(data);
+    this.api.getPage(this.page(), this.pageSize).subscribe({
+      next: (result) => {
+        this.drivers.set(result.items);
+        this.page.set(result.pageNumber);
+        this.totalPages.set(result.totalPages);
+        this.totalCount.set(result.totalCount);
         this.loading.set(false);
       },
       error: (err) => {
@@ -192,6 +225,11 @@ export class DriversListComponent implements OnInit {
         this.errorMsg.set(parseApiError(err));
       }
     });
+  }
+
+  goToPage(page: number): void {
+    this.page.set(page);
+    this.load();
   }
 
   hireDriver(): void {

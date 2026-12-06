@@ -9,12 +9,23 @@ import { AuthService } from '../../core/services/auth.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
+import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
   selector: 'app-claims-list',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
+  imports: [
+    FormsModule,
+    RouterLink,
+    DatePipe,
+    CurrencyPipe,
+    AppIconComponent,
+    PaginationComponent,
+    StatusBadgeComponent,
+    ModalDirective
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -98,11 +109,26 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           </table>
         </div>
       }
+
+      <app-pagination
+        [page]="page()"
+        [pageSize]="pageSize"
+        [totalCount]="totalCount()"
+        [totalPages]="totalPages()"
+        [disabled]="loading()"
+        (pageChange)="goToPage($event)"
+      />
     </div>
 
     @if (showSubmit()) {
       <div class="modal-backdrop" (click)="showSubmit.set(false)">
-        <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel modal-lg"
+          appModal
+          appModalTitle="Submit Insurance Claim"
+          (closed)="showSubmit.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Submit Insurance Claim</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showSubmit.set(false)">
@@ -174,6 +200,10 @@ export class ClaimsListComponent implements OnInit {
   readonly mode = signal<'pending' | 'status'>('pending');
   readonly selectedStatus = signal<ClaimStatus>(ClaimStatus.Submitted);
   readonly showSubmit = signal(false);
+  readonly page = signal(1);
+  readonly totalPages = signal(0);
+  readonly totalCount = signal(0);
+  readonly pageSize = 20;
 
   readonly statusOptions = [
     { label: 'Submitted', value: ClaimStatus.Submitted },
@@ -206,12 +236,14 @@ export class ClaimsListComponent implements OnInit {
 
   selectPending(): void {
     this.mode.set('pending');
+    this.page.set(1);
     this.load();
   }
 
   selectStatus(st: ClaimStatus): void {
     this.mode.set('status');
     this.selectedStatus.set(st);
+    this.page.set(1);
     this.load();
   }
 
@@ -220,12 +252,15 @@ export class ClaimsListComponent implements OnInit {
     this.errorMsg.set('');
     const req$ =
       this.mode() === 'pending'
-        ? this.api.getPending()
-        : this.api.getByStatus(this.selectedStatus());
+        ? this.api.getPendingPage(this.page(), this.pageSize)
+        : this.api.getByStatusPage(this.selectedStatus(), this.page(), this.pageSize);
 
     req$.subscribe({
-      next: (data) => {
-        this.claims.set(data);
+      next: (result) => {
+        this.claims.set(result.items);
+        this.page.set(result.pageNumber);
+        this.totalPages.set(result.totalPages);
+        this.totalCount.set(result.totalCount);
         this.loading.set(false);
       },
       error: (err) => {
@@ -233,6 +268,11 @@ export class ClaimsListComponent implements OnInit {
         this.errorMsg.set(parseApiError(err));
       }
     });
+  }
+
+  goToPage(page: number): void {
+    this.page.set(page);
+    this.load();
   }
 
   openSubmit(): void {

@@ -18,20 +18,28 @@ export class ShipmentsService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/shipments`;
 
-  getAll(
+  /** Full page, including the metadata the pager renders. */
+  getPage(
     status?: ShipmentStatus | '',
     pageNumber = 1,
     pageSize = 20
-  ): Observable<ShipmentListDto[]> {
+  ): Observable<PagedResult<ShipmentListDto>> {
     let params = new HttpParams()
       .set('pageNumber', String(pageNumber))
       .set('pageSize', String(pageSize));
     if (status !== undefined && status !== '') {
       params = params.set('status', String(status));
     }
-    return this.http
-      .get<PagedResult<ShipmentListDto>>(this.baseUrl, { params })
-      .pipe(map(page => page.items));
+    return this.http.get<PagedResult<ShipmentListDto>>(this.baseUrl, { params });
+  }
+
+  /** Items only, for callers that do not render paging controls. */
+  getAll(
+    status?: ShipmentStatus | '',
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<ShipmentListDto[]> {
+    return this.getPage(status, pageNumber, pageSize).pipe(map((page) => page.items));
   }
 
   getById(shipmentId: string): Observable<ShipmentDetailsDto> {

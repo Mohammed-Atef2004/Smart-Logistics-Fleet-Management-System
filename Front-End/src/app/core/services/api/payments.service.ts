@@ -14,20 +14,31 @@ export class PaymentsService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/payments`;
 
+  getHistoryPage(
+    invoiceId?: string,
+    status?: string,
+    pageNumber = 1,
+    pageSize = 20
+  ): Observable<PagedResult<PaymentListItemDto>> {
+    let params = new HttpParams()
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+    if (invoiceId) params = params.set('invoiceId', invoiceId);
+    if (status) params = params.set('status', status);
+    return this.http.get<PagedResult<PaymentListItemDto>>(`${this.baseUrl}/history`, {
+      params
+    });
+  }
+
   getHistory(
     invoiceId?: string,
     status?: string,
     pageNumber = 1,
     pageSize = 20
   ): Observable<PaymentListItemDto[]> {
-    let params = new HttpParams()
-      .set('pageNumber', String(pageNumber))
-      .set('pageSize', String(pageSize));
-    if (invoiceId) params = params.set('invoiceId', invoiceId);
-    if (status) params = params.set('status', status);
-    return this.http
-      .get<PagedResult<PaymentListItemDto>>(`${this.baseUrl}/history`, { params })
-      .pipe(map(page => page.items));
+    return this.getHistoryPage(invoiceId, status, pageNumber, pageSize).pipe(
+      map((page) => page.items)
+    );
   }
 
   getById(id: string): Observable<PaymentDetailsDto> {

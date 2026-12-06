@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ApiStatusService } from '../../core/services/api-status.service';
 import { AuthService } from '../../core/services/auth.service';
 import { AppIconComponent } from './app-icon.component';
 
@@ -95,9 +96,14 @@ interface NavGroup {
             </form>
           </div>
           <div class="topbar-right">
-            <span class="api-pill" title="Proxied via /api to backend">
+            <span
+              class="api-pill"
+              [class.api-pill--offline]="apiStatus.status() === 'offline'"
+              [class.api-pill--checking]="apiStatus.status() === 'checking'"
+              [title]="apiStatusTitle()"
+            >
               <span class="dot"></span>
-              API Connected
+              {{ apiStatusLabel() }}
             </span>
             @if (auth.session(); as user) {
               <a routerLink="/profile" class="role-pill">{{ user.role }}</a>
@@ -359,6 +365,7 @@ interface NavGroup {
       color: var(--success);
       font-size: 12px;
       font-weight: 600;
+      white-space: nowrap;
 
       .dot {
         width: 7px;
@@ -366,6 +373,28 @@ interface NavGroup {
         border-radius: 50%;
         background: var(--success);
       }
+
+      &.api-pill--offline {
+        background: var(--danger-soft);
+        color: var(--danger);
+
+        .dot { background: var(--danger); }
+      }
+
+      &.api-pill--checking {
+        background: var(--bg-muted);
+        color: var(--text-muted);
+
+        .dot {
+          background: var(--text-faint);
+          animation: api-pulse 1.2s ease-in-out infinite;
+        }
+      }
+    }
+
+    @keyframes api-pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
     }
 
     .role-pill {
@@ -421,11 +450,33 @@ interface NavGroup {
 })
 export class AppShellComponent {
   readonly auth = inject(AuthService);
+  readonly apiStatus = inject(ApiStatusService);
   private readonly router = inject(Router);
 
   readonly collapsed = signal(false);
   readonly mobileOpen = signal(false);
   readonly quickId = signal('');
+
+  readonly apiStatusLabel = computed(() => {
+    switch (this.apiStatus.status()) {
+      case 'online':
+        return 'API Online';
+      case 'offline':
+        return 'API Offline';
+      default:
+        return 'Checking API…';
+    }
+  });
+
+  readonly apiStatusTitle = computed(() =>
+    this.apiStatus.status() === 'offline'
+      ? 'The SLFMS API is not reachable. Some actions will fail until it recovers.'
+      : 'Health is checked every 60 seconds via /health/live.'
+  );
+
+  constructor() {
+    this.apiStatus.start();
+  }
 
   private readonly navGroups: NavGroup[] = [
     {

@@ -4,5 +4,11 @@
     "secure": false,
     "changeOrigin": true,
     "logLevel": "debug"
+  },
+  "/health": {
+    "target": "http://localhost:5022",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "debug"
   }
 }

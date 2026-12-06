@@ -25,11 +25,26 @@ Enterprise Angular frontend for **Smart Logistics & Fleet Management System (SLF
    cd ../Smart-Logistics-Fleet-Management-System
    dotnet run --project API --launch-profile http
    ```
-2. Start the Angular dev server (uses `proxy.conf.json` to forward `/api` to `http://localhost:5022`):
+2. Start the Angular dev server (uses `proxy.conf.json` to forward `/api` and `/health` to `http://localhost:5022`):
    ```bash
    npm start
    ```
 3. Open `http://localhost:4200`.
+
+## Session & Connectivity
+
+- **Refresh & retry** — `authInterceptor` attaches the access token. On a `401` it calls `POST /api/authentication/refresh-token`, rotates the stored pair, replays the original request once, and shares a single refresh across concurrent calls. If rotation fails the session is cleared and the user is sent to `/auth/login`.
+- **Reactive expiry** — `isAuthenticated` reads a 30-second clock, so a token that expires while the app stays open is noticed without a reload.
+- **Real API status** — the shell pill polls the anonymous `/health/live` probe every 60 seconds and shows `Online` / `Offline` instead of a hard-coded label. Both the dev proxy and nginx forward `/health`.
+- **Route titles** — every route declares a `title`, so the browser tab tracks the current page.
+
+## Testing
+
+```bash
+npm test -- --watch=false
+```
+
+Vitest specs cover the auth service (decode, expiry, refresh, single-flight), the refresh-and-retry interceptor, the route guards, the API-status probe, error parsing, and the root component.
 
 ## Known Backend Contract Notes
 

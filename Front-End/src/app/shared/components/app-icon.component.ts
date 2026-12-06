@@ -109,6 +109,12 @@ import { Component, Input } from '@angular/core';
           <path d="m12 19-7-7 7-7" />
           <path d="M19 12H5" />
         }
+        @case ('chevron-left') {
+          <path d="m15 18-6-6 6-6" />
+        }
+        @case ('chevron-right') {
+          <path d="m9 18 6-6-6-6" />
+        }
         @case ('refresh') {
           <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
           <path d="M21 3v5h-5" />

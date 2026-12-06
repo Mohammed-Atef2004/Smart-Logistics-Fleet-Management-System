@@ -13,7 +13,8 @@ public sealed record TokenPair(
     string AccessToken,
     string RefreshToken,
     DateTime AccessTokenExpiresAt,
-    DateTime? RefreshTokenExpiresAt);
+    DateTime? RefreshTokenExpiresAt,
+    Guid UserId);
 
 public interface ITokenService
 {

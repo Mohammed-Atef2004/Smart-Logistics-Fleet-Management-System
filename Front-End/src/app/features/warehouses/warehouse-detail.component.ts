@@ -8,11 +8,12 @@ import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
   selector: 'app-warehouse-detail',
   standalone: true,
-  imports: [FormsModule, RouterLink, AppIconComponent, StatusBadgeComponent],
+  imports: [FormsModule, RouterLink, AppIconComponent, StatusBadgeComponent, ModalDirective],
   template: `
     <div class="page-header">
       <div>
@@ -132,7 +133,13 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 
     @if (showAddLoc()) {
       <div class="modal-backdrop" (click)="showAddLoc.set(false)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Add Storage Location"
+          (closed)="showAddLoc.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Add Storage Location</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showAddLoc.set(false)">
@@ -161,7 +168,13 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 
     @if (showAddress()) {
       <div class="modal-backdrop" (click)="showAddress.set(false)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Update Warehouse Address"
+          (closed)="showAddress.set(false)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Update Warehouse Address</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="showAddress.set(false)">
@@ -186,7 +199,13 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 
     @if (assignLocationId()) {
       <div class="modal-backdrop" (click)="assignLocationId.set(null)">
-        <div class="modal-panel" (click)="$event.stopPropagation()">
+        <div
+          class="modal-panel"
+          appModal
+          appModalTitle="Assign Inventory Item to Location"
+          (closed)="assignLocationId.set(null)"
+          (click)="$event.stopPropagation()"
+        >
           <div class="modal-header">
             <h3>Assign Inventory Item to Location</h3>
             <button type="button" class="btn btn-ghost btn-sm" (click)="assignLocationId.set(null)">

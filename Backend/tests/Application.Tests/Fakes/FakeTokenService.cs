@@ -11,6 +11,13 @@ public sealed class FakeTokenService : ITokenService
     public int AccessTokenCount { get; private set; }
     public int RefreshTokenCount { get; private set; }
 
+    /// <summary>
+    /// Pair returned by <see cref="RotateRefreshTokenAsync"/>. Tests set this
+    /// to simulate a successful rotation; the default (null) is a rejected
+    /// token.
+    /// </summary>
+    public TokenPair? RotatedPair { get; set; }
+
     public string GenerateAccessToken(TokenClaims claims)
     {
         AccessTokenCount++;
@@ -24,7 +31,7 @@ public sealed class FakeTokenService : ITokenService
     }
 
     public Task<TokenPair?> RotateRefreshTokenAsync(string refreshTokenValue, CancellationToken ct = default)
-        => Task.FromResult<TokenPair?>(null);
+        => Task.FromResult(RotatedPair);
 
     public ClaimsPrincipal GetPrincipalFromExpiredToken(string token)
         => new ClaimsPrincipal(new ClaimsIdentity(Array.Empty<Claim>(), "Test"));
