@@ -24,11 +24,20 @@ import { WarehousesService } from '../../core/services/api/warehouses.service';
 import { RecentRegistryService } from '../../core/services/recent-registry.service';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { TableSkeletonComponent } from '../../shared/components/table-skeleton.component';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, DatePipe, CurrencyPipe, AppIconComponent, StatusBadgeComponent],
+  imports: [
+    CommonModule,
+    RouterLink,
+    DatePipe,
+    CurrencyPipe,
+    AppIconComponent,
+    StatusBadgeComponent,
+    TableSkeletonComponent
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -51,45 +60,65 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
       <div class="stat-card">
         <div class="stat-top">
           <span>Shipments</span>
-          <app-icon name="package" [size]="16" />
+          <span class="stat-icon icon-cyan"><app-icon name="package" [size]="17" /></span>
         </div>
-        <div class="stat-value">{{ shipments().length }}</div>
-        <div class="stat-sub">
-          {{ inTransitCount() }} active in transit · {{ deliveredCount() }} delivered
-        </div>
+        @if (loading()) {
+          <div class="skeleton stat-skeleton"></div>
+          <div class="skeleton stat-sub-skeleton"></div>
+        } @else {
+          <div class="stat-value">{{ shipments().length }}</div>
+          <div class="stat-sub">
+            {{ inTransitCount() }} active in transit · {{ deliveredCount() }} delivered
+          </div>
+        }
       </div>
 
       <div class="stat-card">
         <div class="stat-top">
           <span>Drivers &amp; Shifts</span>
-          <app-icon name="users" [size]="16" />
+          <span class="stat-icon icon-success"><app-icon name="users" [size]="17" /></span>
         </div>
-        <div class="stat-value">{{ activeDriversCount() }} / {{ drivers().length }}</div>
-        <div class="stat-sub">
-          {{ activeShiftsCount() }} active shifts · {{ trackedVehiclesCount() }} tracked vehicles
-        </div>
+        @if (loading()) {
+          <div class="skeleton stat-skeleton"></div>
+          <div class="skeleton stat-sub-skeleton"></div>
+        } @else {
+          <div class="stat-value">{{ activeDriversCount() }} / {{ drivers().length }}</div>
+          <div class="stat-sub">
+            {{ activeShiftsCount() }} active shifts · {{ trackedVehiclesCount() }} tracked vehicles
+          </div>
+        }
       </div>
 
       <div class="stat-card">
         <div class="stat-top">
           <span>Warehouses &amp; Stock</span>
-          <app-icon name="warehouse" [size]="16" />
+          <span class="stat-icon icon-warning"><app-icon name="warehouse" [size]="17" /></span>
         </div>
-        <div class="stat-value">{{ warehouses().length }} WH</div>
-        <div class="stat-sub">
-          {{ inventory().length }} SKUs · {{ lowStockCount() }} low/out of stock
-        </div>
+        @if (loading()) {
+          <div class="skeleton stat-skeleton"></div>
+          <div class="skeleton stat-sub-skeleton"></div>
+        } @else {
+          <div class="stat-value">{{ warehouses().length }} WH</div>
+          <div class="stat-sub">
+            {{ inventory().length }} SKUs · {{ lowStockCount() }} low/out of stock
+          </div>
+        }
       </div>
 
       <div class="stat-card">
         <div class="stat-top">
           <span>Finance &amp; Claims</span>
-          <app-icon name="credit-card" [size]="16" />
+          <span class="stat-icon icon-danger"><app-icon name="credit-card" [size]="17" /></span>
         </div>
-        <div class="stat-value">{{ totalPaidAmount() | currency }}</div>
-        <div class="stat-sub">
-          {{ invoices().length }} invoices · {{ pendingClaims().length }} pending claims
-        </div>
+        @if (loading()) {
+          <div class="skeleton stat-skeleton"></div>
+          <div class="skeleton stat-sub-skeleton"></div>
+        } @else {
+          <div class="stat-value">{{ totalPaidAmount() | currency }}</div>
+          <div class="stat-sub">
+            {{ invoices().length }} invoices · {{ pendingClaims().length }} pending claims
+          </div>
+        }
       </div>
     </div>
 
@@ -99,8 +128,11 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           <h2>Recent Shipments</h2>
           <a routerLink="/shipments" class="btn btn-sm btn-secondary">View All</a>
         </div>
-        @if (shipments().length === 0) {
+        @if (loading() && shipments().length === 0) {
+          <app-table-skeleton [rows]="4" [columns]="5" />
+        } @else if (shipments().length === 0) {
           <div class="empty-state">
+            <div class="empty-icon"><app-icon name="package" [size]="20" /></div>
             <p>No shipments recorded yet.</p>
           </div>
         } @else {
@@ -138,8 +170,11 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           <h2>Pending Insurance Claims</h2>
           <a routerLink="/claims" class="btn btn-sm btn-secondary">Open Queue</a>
         </div>
-        @if (pendingClaims().length === 0) {
+        @if (loading() && pendingClaims().length === 0) {
+          <app-table-skeleton [rows]="4" [columns]="4" />
+        } @else if (pendingClaims().length === 0) {
           <div class="empty-state">
+            <div class="empty-icon"><app-icon name="shield" [size]="20" /></div>
             <p>No pending claims awaiting review.</p>
           </div>
         } @else {
@@ -177,8 +212,11 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           <h2>Inventory Alerts</h2>
           <a routerLink="/inventory" class="btn btn-sm btn-secondary">Manage Stock</a>
         </div>
-        @if (lowStockItems().length === 0) {
+        @if (loading() && lowStockItems().length === 0) {
+          <app-table-skeleton [rows]="4" [columns]="4" />
+        } @else if (lowStockItems().length === 0) {
           <div class="empty-state">
+            <div class="empty-icon"><app-icon name="boxes" [size]="20" /></div>
             <p>All inventory items are above reorder thresholds.</p>
           </div>
         } @else {
@@ -246,7 +284,18 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
       </div>
     </div>
   `,
-  styles: [`
+  styles: [
+    `
+    .stat-skeleton {
+      height: 28px;
+      width: 55%;
+    }
+
+    .stat-sub-skeleton {
+      height: 11px;
+      width: 80%;
+    }
+
     .dash-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));

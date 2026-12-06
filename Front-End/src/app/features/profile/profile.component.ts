@@ -163,8 +163,8 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
     }
     .disable-box {
       padding: 16px;
-      border: 1px solid #fecaca;
-      background: #fffafb;
+      border: 1px solid var(--danger-ring);
+      background: var(--danger-soft);
       border-radius: 12px;
     }
   `]

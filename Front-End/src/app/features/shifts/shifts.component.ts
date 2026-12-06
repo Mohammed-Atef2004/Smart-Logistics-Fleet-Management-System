@@ -9,6 +9,7 @@ import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { TableSkeletonComponent } from '../../shared/components/table-skeleton.component';
 import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
@@ -20,6 +21,7 @@ import { ModalDirective } from '../../shared/directives/modal.directive';
     AppIconComponent,
     PaginationComponent,
     StatusBadgeComponent,
+    TableSkeletonComponent,
     ModalDirective
   ],
   template: `
@@ -69,9 +71,10 @@ import { ModalDirective } from '../../shared/directives/modal.directive';
       </div>
 
       @if (loading()) {
-        <div class="empty-state"><p>Loading shifts...</p></div>
+        <app-table-skeleton [rows]="5" [columns]="6" />
       } @else if (shifts().length === 0) {
         <div class="empty-state">
+          <div class="empty-icon"><app-icon name="clock" [size]="22" /></div>
           <h3>No shifts found</h3>
           <p>Create a shift for an active driver to begin tracking.</p>
         </div>

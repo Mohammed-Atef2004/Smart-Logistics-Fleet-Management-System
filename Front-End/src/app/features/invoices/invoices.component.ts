@@ -8,11 +8,19 @@ import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { TableSkeletonComponent } from '../../shared/components/table-skeleton.component';
 
 @Component({
   selector: 'app-invoices',
   standalone: true,
-  imports: [RouterLink, CurrencyPipe, AppIconComponent, PaginationComponent, StatusBadgeComponent],
+  imports: [
+    RouterLink,
+    CurrencyPipe,
+    AppIconComponent,
+    PaginationComponent,
+    StatusBadgeComponent,
+    TableSkeletonComponent
+  ],
   template: `
     <div class="page-header">
       <div>
@@ -36,9 +44,10 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
 
     <div class="card">
       @if (loading()) {
-        <div class="empty-state"><p>Loading invoices...</p></div>
+        <app-table-skeleton [rows]="5" [columns]="4" />
       } @else if (invoices().length === 0) {
         <div class="empty-state">
+          <div class="empty-icon"><app-icon name="file-text" [size]="22" /></div>
           <h3>No invoices yet</h3>
           <p>Create a draft invoice to add line items and process payments.</p>
         </div>

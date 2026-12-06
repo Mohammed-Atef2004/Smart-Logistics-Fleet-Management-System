@@ -554,7 +554,7 @@ interface UploadedDocument {
     }
 
     .tab:hover { border-color: var(--border-strong); color: var(--text-primary); }
-    .tab.active { background: var(--text-primary); border-color: var(--text-primary); color: #fff; }
+    .tab.active { background: var(--primary); border-color: var(--primary); color: #fff; }
 
     .ai-pill {
       display: inline-flex;

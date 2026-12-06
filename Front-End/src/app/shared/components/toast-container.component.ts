@@ -44,7 +44,7 @@ import { AppIconComponent } from './app-icon.component';
       gap: 12px;
       padding: 12px 14px;
       border-radius: 10px;
-      background: #ffffff;
+      background: var(--bg-surface);
       border: 1px solid var(--border-color);
       border-left-width: 4px;
       box-shadow: var(--shadow-lg);
