@@ -75,7 +75,7 @@ namespace Application.Features.Users.Commands.Authentication.Login
                 byte[] confirmTokenBytes = Encoding.UTF8.GetBytes(confirmToken);
                 string safeconfirmToken = Base64Url.Encode(confirmTokenBytes);
 
-                var confirmationLink = $"{_apiSettings.BaseUrl}/api/authentication/confirm-email?" +
+                var confirmationLink = $"{_apiSettings.ClientBaseUrl}/auth/confirm-email?" +
                     $"userId={user.Id}&" +
                     $"token={safeconfirmToken}";
 

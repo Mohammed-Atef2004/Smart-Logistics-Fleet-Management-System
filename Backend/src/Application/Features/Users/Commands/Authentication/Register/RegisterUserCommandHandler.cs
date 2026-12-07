@@ -112,7 +112,7 @@ public sealed class RegisterUserCommandHandler : IRequestHandler<RegisterUserCom
         var token = await _identity.GenerateEmailConfirmationTokenAsync(identityId, ct);
         byte[] tokenBytes = Encoding.UTF8.GetBytes(token);
         string safeToken = Base64Url.Encode(tokenBytes);
-        var confirmationLink = $"{_apiSettings.BaseUrl}/api/Authentication/confirm-email?userId={user.Id}&token={safeToken}";
+        var confirmationLink = $"{_apiSettings.ClientBaseUrl}/auth/confirm-email?userId={user.Id}&token={safeToken}";
         var emailResult2 = await _emailService.SendConfirmationEmailAsync(
             user.Email.Value,
             user.FullName.DisplayName,

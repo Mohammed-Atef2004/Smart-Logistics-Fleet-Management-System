@@ -28,6 +28,20 @@ namespace Infrastructure.Services
             if (string.IsNullOrWhiteSpace(to))
                 return Result.Failure(EmailErrors.Empty);
 
+            // Development/demo delivery: log the message (including the
+            // confirmation or reset link it contains) and report success, so
+            // the account flows work without SMTP credentials.
+            if (string.Equals(_emailSettings.DeliveryMode, "Console", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(_emailSettings.DeliveryMode, "Log", StringComparison.OrdinalIgnoreCase))
+            {
+                _logger.LogInformation(
+                    "Email delivery mode is Console. To: {Email} | Subject: {Subject}\n{Body}",
+                    to,
+                    subject,
+                    body);
+                return Result.Success();
+            }
+
             // Without SMTP credentials the MailKit calls below would fail with
             // an opaque authentication/parse error. Report the real cause so
             // the caller (and the audit log) can act on it.
