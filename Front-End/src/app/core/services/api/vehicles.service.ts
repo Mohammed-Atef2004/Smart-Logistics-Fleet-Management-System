@@ -1,52 +1,43 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, map, tap } from 'rxjs';
+import { Observable, map } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import {
+  PagedResult,
   RegisterVehicleRequest,
   StronglyTypedId,
   VehicleDetailsDto,
+  VehicleListItemDto,
   VehicleStatus,
   extractId
 } from '../../models/api.models';
-import { RecentRegistryService } from '../recent-registry.service';
 
 @Injectable({ providedIn: 'root' })
 export class VehiclesService {
   private readonly http = inject(HttpClient);
-  private readonly registry = inject(RecentRegistryService);
   private readonly baseUrl = `${environment.apiUrl}/vehicles`;
 
+  getPage(
+    pageNumber = 1,
+    pageSize = 20,
+    status = 'All'
+  ): Observable<PagedResult<VehicleListItemDto>> {
+    let params = new HttpParams()
+      .set('pageNumber', String(pageNumber))
+      .set('pageSize', String(pageSize));
+
+    if (status && status !== 'All') params = params.set('status', status);
+
+    return this.http.get<PagedResult<VehicleListItemDto>>(this.baseUrl, { params });
+  }
+
   getById(id: string): Observable<VehicleDetailsDto> {
-    return this.http.get<VehicleDetailsDto>(`${this.baseUrl}/${id}`).pipe(
-      tap((v) =>
-        this.registry.upsertVehicle({
-          id: v.id,
-          plateNumber: v.plateNumber,
-          model: v.model,
-          year: v.year,
-          status: v.status,
-          addedAt: new Date().toISOString()
-        })
-      )
-    );
+    return this.http.get<VehicleDetailsDto>(`${this.baseUrl}/${id}`);
   }
 
   register(payload: RegisterVehicleRequest): Observable<string> {
     return this.http.post<StronglyTypedId>(this.baseUrl, payload).pipe(
-      map((res) => extractId(res)),
-      tap((id) => {
-        if (id) {
-          this.registry.upsertVehicle({
-            id,
-            plateNumber: payload.plateNumber,
-            model: payload.model,
-            year: payload.year,
-            status: 'Available',
-            addedAt: new Date().toISOString()
-          });
-        }
-      })
+      map((res) => extractId(res))
     );
   }
 
