@@ -24,6 +24,20 @@ public interface IUserRepository
     /// <summary>Returns the non-deleted users that currently hold <paramref name="role"/>.</summary>
     Task<IReadOnlyList<User>> GetByRoleAsync(UserRole role, CancellationToken ct = default);
 
+    /// <summary>
+    /// Read-side page for the admin directory. Filters are optional; a null
+    /// <paramref name="isDeleted"/> means "either state", while
+    /// <paramref name="search"/> matches email, username or full name.
+    /// </summary>
+    Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
+        int pageNumber,
+        int pageSize,
+        string? search = null,
+        UserRole? role = null,
+        bool? isActive = null,
+        bool? isDeleted = null,
+        CancellationToken ct = default);
+
     Task AddAsync(User entity);
     void Update(User entity);
     void Delete(User entity);
