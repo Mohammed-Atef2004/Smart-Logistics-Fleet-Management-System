@@ -8,6 +8,7 @@ import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { TableSkeletonComponent } from '../../shared/components/table-skeleton.component';
 import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
@@ -19,6 +20,7 @@ import { ModalDirective } from '../../shared/directives/modal.directive';
     AppIconComponent,
     PaginationComponent,
     StatusBadgeComponent,
+    TableSkeletonComponent,
     ModalDirective
   ],
   template: `
@@ -64,9 +66,10 @@ import { ModalDirective } from '../../shared/directives/modal.directive';
       </div>
 
       @if (loading()) {
-        <div class="empty-state"><p>Loading warehouses...</p></div>
+        <app-table-skeleton [rows]="5" [columns]="6" />
       } @else if (warehouses().length === 0) {
         <div class="empty-state">
+          <div class="empty-icon"><app-icon name="warehouse" [size]="22" /></div>
           <h3>No warehouses found</h3>
           <p>Create a warehouse facility to start organizing storage locations.</p>
         </div>

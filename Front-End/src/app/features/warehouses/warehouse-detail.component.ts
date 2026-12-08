@@ -264,7 +264,7 @@ import { ModalDirective } from '../../shared/directives/modal.directive';
       justify-content: space-between;
       align-items: center;
       padding: 4px 8px;
-      background: #ffffff;
+      background: var(--bg-surface);
       border: 1px solid var(--border-color);
       border-radius: 6px;
       margin-bottom: 4px;
