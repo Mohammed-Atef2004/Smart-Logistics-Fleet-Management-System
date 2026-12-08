@@ -327,6 +327,28 @@ public class VehicleHandlerTests
         result.Value.LastMaintenanceDate.Should().BeNull();
     }
 
+    [Fact]
+    public async Task GetDetails_Should_Return_MaintenanceSchedules()
+    {
+        var vehicle = NewVehicleInRepo();
+        vehicle.ScheduleMaintenance(
+            DateTime.UtcNow.AddDays(3),
+            MaintenanceDescription.Create("Oil Change").Value);
+        vehicle.ScheduleMaintenance(
+            DateTime.UtcNow.AddDays(9),
+            MaintenanceDescription.Create("Brakes").Value);
+        var handler = new GetVehicleDetailsHandler(_repo);
+
+        var result = await handler.Handle(
+            new GetVehicleDetailsQuery(vehicle.Id.Value), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.MaintenanceSchedules.Should().HaveCount(2);
+        result.Value.MaintenanceSchedules.Select(s => s.Description)
+            .Should().Equal("Oil Change", "Brakes");
+        result.Value.MaintenanceSchedules.Should().OnlyContain(s => !s.IsCompleted);
+    }
+
     // ───────────────── GetAllVehiclesQueryHandler ─────────────────
 
     [Fact]

@@ -6,5 +6,6 @@
         string Status,
         string Model,
         int Year,
-        DateTime? LastMaintenanceDate);
+        DateTime? LastMaintenanceDate,
+        IReadOnlyList<MaintenanceScheduleDto> MaintenanceSchedules);
 }

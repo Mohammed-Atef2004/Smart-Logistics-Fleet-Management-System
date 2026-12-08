@@ -40,7 +40,17 @@ public sealed class GetVehicleDetailsHandler
             Status: vehicle.Status.ToString(),
             Model: vehicle.Specification.Model,
             Year: vehicle.Specification.Year,
-            LastMaintenanceDate: lastMaintenanceDate
+            LastMaintenanceDate: lastMaintenanceDate,
+            MaintenanceSchedules: vehicle.MaintenanceSchedules
+                .OrderBy(s => s.ScheduledDate)
+                .Select(s => new MaintenanceScheduleDto(
+                    s.Id,
+                    s.Description.Value,
+                    s.ScheduledDate,
+                    s.IsCompleted,
+                    s.CompletedAt,
+                    s.Remarks?.Value))
+                .ToList()
         );
 
         return Result<VehicleDetailsDto>.Success(dto);

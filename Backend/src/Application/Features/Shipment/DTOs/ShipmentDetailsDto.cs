@@ -36,4 +36,6 @@ public class ShipmentDetailsDto
     public DateTime? DeliveredAt { get; set; }
 
     public List<PackageDto> Packages { get; set; } = [];
+
+    public List<RoutePointDto> RoutePoints { get; set; } = [];
 }
