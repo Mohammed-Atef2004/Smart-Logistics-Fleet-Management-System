@@ -231,6 +231,43 @@ type ModalType =
           </div>
         }
       </div>
+
+      <div class="card" style="margin-top: 20px;">
+        <div class="card-header">
+          <h2>Route Checkpoints ({{ s.routePoints.length }})</h2>
+          <button type="button" class="btn btn-sm btn-primary" (click)="openModal('routePoint')">
+            <app-icon name="plus" [size]="14" /> Add Route Point
+          </button>
+        </div>
+        @if (s.routePoints.length === 0) {
+          <div class="empty-state">
+            <p>No route checkpoints recorded yet.</p>
+          </div>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Arrived At</th>
+                  <th>Location</th>
+                  <th>Type</th>
+                  <th>Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (rp of s.routePoints; track rp.id) {
+                  <tr>
+                    <td class="tabular">{{ rp.arrivedAt | date: 'short' }}</td>
+                    <td>{{ rp.location }}</td>
+                    <td><span class="badge badge-info">{{ routePointLabel(rp.type) }}</span></td>
+                    <td>{{ rp.description }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
     }
 
     @if (activeModal()) {
@@ -738,5 +775,17 @@ export class ShipmentDetailComponent implements OnInit {
         this.toast.error('Cancellation failed', parseApiError(err));
       }
     });
+  }
+
+  routePointLabel(type: string): string {
+    const labels: Record<string, string> = {
+      Origin: 'Origin',
+      Transit: 'Transit',
+      CustomsClearance: 'Customs Clearance',
+      SortingFacility: 'Sorting Facility',
+      OutForDelivery: 'Out for Delivery',
+      Destination: 'Destination'
+    };
+    return labels[type] ?? type;
   }
 }

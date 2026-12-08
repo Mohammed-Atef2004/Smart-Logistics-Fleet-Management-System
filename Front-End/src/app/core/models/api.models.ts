@@ -264,6 +264,16 @@ export interface VehicleDetailsDto {
   model: string;
   year: number;
   lastMaintenanceDate?: string | null;
+  maintenanceSchedules: MaintenanceScheduleDto[];
+}
+
+export interface MaintenanceScheduleDto {
+  id: string;
+  description: string;
+  scheduledDate: string;
+  isCompleted: boolean;
+  completedAt?: string | null;
+  remarks?: string | null;
 }
 
 export interface VehicleListItemDto {
@@ -354,6 +364,15 @@ export interface ShipmentDetailsDto {
   createdAt: string;
   deliveredAt?: string | null;
   packages: PackageDto[];
+  routePoints: RoutePointDto[];
+}
+
+export interface RoutePointDto {
+  id: string;
+  location: string;
+  description: string;
+  arrivedAt: string;
+  type: string;
 }
 
 export interface CreateShipmentRequest {

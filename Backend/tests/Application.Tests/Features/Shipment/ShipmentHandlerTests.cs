@@ -472,6 +472,25 @@ public class ShipmentHandlerTests
     }
 
     [Fact]
+    public async Task GetById_Should_Include_Route_Checkpoints()
+    {
+        var shipment = Seed();
+        var arrivedAt = DateTime.UtcNow.AddHours(-2);
+        shipment.AddRoutePoint("Cairo Hub", "Sorting complete", arrivedAt, RoutePointType.Transit)
+            .IsSuccess.Should().BeTrue();
+
+        var result = await new GetShipmentByIdQueryHandler(_shipments, Mapper())
+            .Handle(new GetShipmentByIdQuery(shipment.Id.Value), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        var point = result.Value.RoutePoints.Should().ContainSingle().Subject;
+        point.Location.Should().Be("Cairo Hub");
+        point.Description.Should().Be("Sorting complete");
+        point.Type.Should().Be("Transit");
+        point.ArrivedAt.Should().Be(arrivedAt);
+    }
+
+    [Fact]
     public async Task GetById_Should_Return_NotFound()
     {
         var result = await new GetShipmentByIdQueryHandler(_shipments, Mapper())

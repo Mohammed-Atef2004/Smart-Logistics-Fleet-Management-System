@@ -2,7 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { VehicleDetailsDto, VehicleStatus } from '../../core/models/api.models';
+import { MaintenanceScheduleDto, VehicleDetailsDto, VehicleStatus } from '../../core/models/api.models';
 import { VehiclesService } from '../../core/services/api/vehicles.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
@@ -114,30 +114,82 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
           </form>
         </div>
 
-        <div class="card">
-          <div class="card-header"><h3>Reschedule / Complete Maintenance</h3></div>
-          <div class="card-body">
-            <div class="form-field" style="margin-bottom:12px">
-              <label>Maintenance Schedule ID (UUID)</label>
-              <input name="scheduleId" [(ngModel)]="scheduleActionForm.scheduleId" class="mono" placeholder="Schedule UUID" />
-            </div>
-            <div class="form-grid">
-              <form (ngSubmit)="rescheduleMaintenance()">
-                <div class="form-field">
-                  <label>New Date</label>
-                  <input name="newDate" type="datetime-local" required [(ngModel)]="scheduleActionForm.newDate" />
-                </div>
-                <button type="submit" class="btn btn-secondary" style="margin-top:8px;width:100%">Reschedule</button>
-              </form>
-              <form (ngSubmit)="completeMaintenance()">
-                <div class="form-field">
-                  <label>Completion Remarks</label>
-                  <input name="remarks" [(ngModel)]="scheduleActionForm.remarks" placeholder="Optional remarks" />
-                </div>
-                <button type="submit" class="btn btn-success" style="margin-top:8px;width:100%">Mark Complete</button>
-              </form>
-            </div>
+        <div class="card" style="grid-column: 1 / -1">
+          <div class="card-header">
+            <h3>Maintenance Schedules ({{ v.maintenanceSchedules.length }})</h3>
           </div>
+          @if (v.maintenanceSchedules.length === 0) {
+            <div class="empty-state">
+              <p>No maintenance scheduled for this vehicle yet.</p>
+            </div>
+          } @else {
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Description</th>
+                    <th>Scheduled</th>
+                    <th>Status</th>
+                    <th>Completed</th>
+                    <th style="text-align:right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of v.maintenanceSchedules; track s.id) {
+                    <tr>
+                      <td>{{ s.description }}</td>
+                      <td class="tabular">{{ s.scheduledDate | date: 'mediumDate' }}</td>
+                      <td>
+                        <app-status-badge [status]="s.isCompleted ? 'Completed' : 'Scheduled'" />
+                      </td>
+                      <td class="tabular">
+                        {{ s.completedAt ? (s.completedAt | date: 'mediumDate') : '-' }}
+                      </td>
+                      <td style="text-align:right">
+                        @if (!s.isCompleted) {
+                          <div style="display:inline-flex;gap:6px">
+                            <button type="button" class="btn btn-sm btn-secondary" (click)="selectForReschedule(s)">
+                              Reschedule
+                            </button>
+                            <button type="button" class="btn btn-sm btn-success" (click)="selectForComplete(s)">
+                              Complete
+                            </button>
+                          </div>
+                        } @else {
+                          <span class="muted">{{ s.remarks || 'Done' }}</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+
+          @if (selectedSchedule(); as sel) {
+            <div class="card-body" style="border-top:1px solid var(--border)">
+              <p style="margin:0 0 12px">
+                Selected: <strong>{{ sel.description }}</strong>
+                <span class="mono" style="margin-left:8px">({{ sel.id }})</span>
+              </p>
+              <div class="form-grid">
+                <form (ngSubmit)="rescheduleMaintenance()">
+                  <div class="form-field">
+                    <label>New Date</label>
+                    <input name="newDate" type="datetime-local" required [(ngModel)]="scheduleActionForm.newDate" />
+                  </div>
+                  <button type="submit" class="btn btn-secondary" style="margin-top:8px;width:100%">Reschedule</button>
+                </form>
+                <form (ngSubmit)="completeMaintenance()">
+                  <div class="form-field">
+                    <label>Completion Remarks</label>
+                    <input name="remarks" [(ngModel)]="scheduleActionForm.remarks" placeholder="Optional remarks" />
+                  </div>
+                  <button type="submit" class="btn btn-success" style="margin-top:8px;width:100%">Mark Complete</button>
+                </form>
+              </div>
+            </div>
+          }
         </div>
       </div>
     }
@@ -167,6 +219,7 @@ export class VehicleDetailComponent implements OnInit {
   private readonly toast = inject(ToastService);
 
   readonly vehicle = signal<VehicleDetailsDto | null>(null);
+  readonly selectedSchedule = signal<MaintenanceScheduleDto | null>(null);
   readonly errorMsg = signal('');
 
   vehicleId = '';
@@ -228,6 +281,24 @@ export class VehicleDetailComponent implements OnInit {
       });
   }
 
+  selectForReschedule(schedule: MaintenanceScheduleDto): void {
+    this.selectedSchedule.set(schedule);
+    this.scheduleActionForm = {
+      scheduleId: schedule.id,
+      newDate: schedule.scheduledDate.slice(0, 16),
+      remarks: ''
+    };
+  }
+
+  selectForComplete(schedule: MaintenanceScheduleDto): void {
+    this.selectedSchedule.set(schedule);
+    this.scheduleActionForm = {
+      scheduleId: schedule.id,
+      newDate: '',
+      remarks: ''
+    };
+  }
+
   rescheduleMaintenance(): void {
     if (!this.scheduleActionForm.scheduleId) return;
     this.api
@@ -239,6 +310,7 @@ export class VehicleDetailComponent implements OnInit {
       .subscribe({
         next: () => {
           this.toast.success('Maintenance rescheduled');
+          this.resetScheduleAction();
           this.load();
         },
         error: (err) => this.toast.error('Reschedule failed', parseApiError(err))
@@ -256,10 +328,16 @@ export class VehicleDetailComponent implements OnInit {
       .subscribe({
         next: () => {
           this.toast.success('Maintenance completed');
+          this.resetScheduleAction();
           this.load();
         },
         error: (err) => this.toast.error('Completion failed', parseApiError(err))
       });
+  }
+
+  private resetScheduleAction(): void {
+    this.selectedSchedule.set(null);
+    this.scheduleActionForm = { scheduleId: '', newDate: '', remarks: '' };
   }
 
   retire(): void {

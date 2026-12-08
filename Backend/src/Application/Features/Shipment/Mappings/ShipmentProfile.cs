@@ -1,6 +1,7 @@
 ﻿using Application.Features.Shipment.DTOs;
 using ShipmentAggregate = Domain.Shipments.Shipment;
 using PackageEntity = Domain.Shipments.Package;
+using RoutePointEntity = Domain.Shipments.ValueObjects.RoutePoint;
 
 namespace Application.Features.Shipment.Mappings;
 
@@ -41,7 +42,8 @@ public sealed class ShipmentProfile : Profile
             .ForMember(d => d.TotalDeclaredValue, o => o.MapFrom(s => s.TotalDeclaredValue))
             .ForMember(d => d.CreatedAt, o => o.MapFrom(s => s.CreatedAt))
             .ForMember(d => d.DeliveredAt, o => o.MapFrom(s => s.DeliveredAt))
-            .ForMember(d => d.Packages, o => o.MapFrom(s => s.Packages));
+            .ForMember(d => d.Packages, o => o.MapFrom(s => s.Packages))
+            .ForMember(d => d.RoutePoints, o => o.MapFrom(s => s.Route));
 
         CreateMap<PackageEntity, PackageDto>()
             .ForMember(d => d.Id, o => o.MapFrom(p => p.Id.Value))
@@ -51,5 +53,12 @@ public sealed class ShipmentProfile : Profile
             .ForMember(d => d.Currency, o => o.MapFrom(p => p.Currency))
             .ForMember(d => d.IsFragile, o => o.MapFrom(p => p.IsFragile))
             .ForMember(d => d.RequiresRefrigeration, o => o.MapFrom(p => p.RequiresRefrigeration));
+
+        CreateMap<RoutePointEntity, RoutePointDto>()
+            .ForMember(d => d.Id, o => o.MapFrom(p => p.Id))
+            .ForMember(d => d.Location, o => o.MapFrom(p => p.Location))
+            .ForMember(d => d.Description, o => o.MapFrom(p => p.Description))
+            .ForMember(d => d.ArrivedAt, o => o.MapFrom(p => p.ArrivedAt))
+            .ForMember(d => d.Type, o => o.MapFrom(p => p.Type.ToString()));
     }
 }
