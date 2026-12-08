@@ -53,6 +53,20 @@ services:
       Jwt__Audience: SLFMS-Client
       Database__AutoMigrate: "true"
       Ai__Enabled: "false"
+      # Demo bootstrap: roles + the first SuperAdmin are created on startup.
+      # Set SUPERADMIN_PASSWORD in .env; there is deliberately no default.
+      Seed__Enabled: "true"
+      Seed__SuperAdmin__Email: ${SUPERADMIN_EMAIL:-admin@slfms.local}
+      Seed__SuperAdmin__Username: ${SUPERADMIN_USERNAME:-superadmin}
+      Seed__SuperAdmin__Password: ${SUPERADMIN_PASSWORD:?Set SUPERADMIN_PASSWORD in .env}
+      Seed__SuperAdmin__FirstName: "System"
+      Seed__SuperAdmin__LastName: "Administrator"
+      # Console delivery logs confirmation/reset links instead of requiring
+      # SMTP credentials. Switch to Smtp and configure the credentials for
+      # real email delivery.
+      EmailSettings__DeliveryMode: "Console"
+      # Links in account emails open the Angular app, not the API.
+      ApiSettings__ClientBaseUrl: ${PUBLIC_CLIENT_URL:-http://localhost:4200}
       # One JSON object per line, with trace/span ids, so a log shipper can
       # parse it. Set OTLP_ENDPOINT to a collector to export traces/metrics.
       Logging__UseJsonConsole: "true"

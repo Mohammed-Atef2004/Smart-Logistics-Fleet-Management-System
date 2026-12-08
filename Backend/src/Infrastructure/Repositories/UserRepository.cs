@@ -35,4 +35,53 @@ public sealed class UserRepository : GenericRepository<User>, IUserRepository
             .AsNoTracking()
             .Where(u => u.Role == role && !u.IsDeleted)
             .ToListAsync(ct);
+
+    public async Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
+        int pageNumber,
+        int pageSize,
+        string? search = null,
+        UserRole? role = null,
+        bool? isActive = null,
+        bool? isDeleted = null,
+        CancellationToken ct = default)
+    {
+        var query = _dbSet.AsNoTracking().AsQueryable();
+
+        if (isDeleted.HasValue)
+            query = query.Where(u => u.IsDeleted == isDeleted.Value);
+
+        if (isActive.HasValue)
+            query = query.Where(u => u.IsActive == isActive.Value);
+
+        if (role.HasValue)
+            query = query.Where(u => u.Role == role.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+
+            // Email/Username are value objects with string converters, which
+            // EF cannot translate through Contains(). Search the Identity
+            // mirror (plain string columns) and match on IdentityId instead.
+            var identityMatches = _context.Users
+                .Where(a => (a.Email != null && a.Email.Contains(term))
+                         || (a.UserName != null && a.UserName.Contains(term)))
+                .Select(a => a.Id);
+
+            query = query.Where(u =>
+                identityMatches.Contains(u.IdentityId)
+                || u.FullName.FirstName.Contains(term)
+                || u.FullName.LastName.Contains(term));
+        }
+
+        var totalCount = await query.CountAsync(ct);
+
+        var items = await query
+            .OrderByDescending(u => u.RegisteredAt)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return (items, totalCount);
+    }
 }

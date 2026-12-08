@@ -203,6 +203,19 @@ export interface UserProfile {
   lastLogin?: string | null;
 }
 
+export interface AdminUserDto {
+  id: string;
+  email: string;
+  username: string;
+  fullName: string;
+  role: string;
+  isActive: boolean;
+  isEmailConfirmed: boolean;
+  isDeleted: boolean;
+  registeredAt: string;
+  lastLoginAt?: string | null;
+}
+
 export interface Setup2FAResponse {
   secret: string;
   qrCodeUri: string;
@@ -251,6 +264,15 @@ export interface VehicleDetailsDto {
   model: string;
   year: number;
   lastMaintenanceDate?: string | null;
+}
+
+export interface VehicleListItemDto {
+  id: string;
+  plateNumber: string;
+  status: string;
+  model: string;
+  year: number;
+  engineType: string;
 }
 
 export interface RegisterVehicleRequest {

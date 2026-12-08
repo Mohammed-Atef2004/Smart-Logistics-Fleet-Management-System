@@ -21,7 +21,7 @@ import { PaymentsService } from '../../core/services/api/payments.service';
 import { ShiftsService } from '../../core/services/api/shifts.service';
 import { ShipmentsService } from '../../core/services/api/shipments.service';
 import { WarehousesService } from '../../core/services/api/warehouses.service';
-import { RecentRegistryService } from '../../core/services/recent-registry.service';
+import { VehiclesService } from '../../core/services/api/vehicles.service';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
 import { TableSkeletonComponent } from '../../shared/components/table-skeleton.component';
@@ -348,7 +348,7 @@ export class DashboardComponent implements OnInit {
   private readonly invoicesApi = inject(InvoicesService);
   private readonly paymentsApi = inject(PaymentsService);
   private readonly claimsApi = inject(ClaimsService);
-  private readonly registry = inject(RecentRegistryService);
+  private readonly vehiclesApi = inject(VehiclesService);
 
   readonly loading = signal(false);
   readonly shipments = signal<ShipmentListDto[]>([]);
@@ -359,6 +359,7 @@ export class DashboardComponent implements OnInit {
   readonly invoices = signal<InvoiceDto[]>([]);
   readonly payments = signal<PaymentListItemDto[]>([]);
   readonly pendingClaims = signal<ClaimSummaryDto[]>([]);
+  readonly fleetVehiclesCount = signal(0);
 
   readonly inTransitCount = computed(
     () =>
@@ -375,7 +376,7 @@ export class DashboardComponent implements OnInit {
   readonly activeShiftsCount = computed(
     () => this.shifts().filter((s) => s.status === 'Active').length
   );
-  readonly trackedVehiclesCount = computed(() => this.registry.vehicles().length);
+  readonly trackedVehiclesCount = computed(() => this.fleetVehiclesCount());
   readonly lowStockItems = computed(() =>
     this.inventory().filter((i) => i.needsReorder || i.isOutOfStock)
   );
@@ -402,7 +403,10 @@ export class DashboardComponent implements OnInit {
       inventory: this.inventoryApi.getAll(true).pipe(catchError(() => of([]))),
       invoices: this.invoicesApi.getAll().pipe(catchError(() => of([]))),
       payments: this.paymentsApi.getHistory().pipe(catchError(() => of([]))),
-      claims: this.claimsApi.getPending().pipe(catchError(() => of([])))
+      claims: this.claimsApi.getPending().pipe(catchError(() => of([]))),
+      vehicles: this.vehiclesApi.getPage(1, 1).pipe(
+        catchError(() => of({ totalCount: 0 })),
+      )
     }).subscribe((res) => {
       this.shipments.set(res.shipments);
       this.drivers.set(res.drivers);
@@ -412,6 +416,7 @@ export class DashboardComponent implements OnInit {
       this.invoices.set(res.invoices);
       this.payments.set(res.payments);
       this.pendingClaims.set(res.claims);
+      this.fleetVehiclesCount.set(res.vehicles.totalCount);
       this.loading.set(false);
     });
   }

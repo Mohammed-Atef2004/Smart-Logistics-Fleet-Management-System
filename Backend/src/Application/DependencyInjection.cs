@@ -33,6 +33,7 @@ public static class DependencyInjection
         // Settings owned by the Application layer (bound once, injected via IOptions)
         services.Configure<ApiSettings>(configuration.GetSection(ApiSettings.SectionName));
         services.Configure<AiSettings>(configuration.GetSection(AiSettings.SectionName));
+        services.Configure<SeedSettings>(configuration.GetSection(SeedSettings.SectionName));
 
         return services;
     }

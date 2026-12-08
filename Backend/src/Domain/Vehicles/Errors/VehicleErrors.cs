@@ -26,4 +26,7 @@ public static class VehicleErrors
     public static Error InvalidStatusTransition(VehicleStatus from, VehicleStatus to) =>
         new("Vehicle.InvalidStatusTransition",
             $"Illegal status transition: a vehicle cannot go from '{from}' to '{to}'.");
+
+    public static Error InvalidStatus(string status) =>
+        new("Vehicle.InvalidStatus", $"'{status}' is not a valid vehicle status.");
 }
