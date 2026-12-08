@@ -562,3 +562,23 @@ export interface SubmitClaimRequest {
   documentContentType?: string | null;
   documentFileSizeBytes?: number | null;
 }
+
+// ==========================================
+// Dashboard
+// ==========================================
+
+export interface DashboardSummaryDto {
+  totalShipments: number;
+  inTransitShipments: number;
+  deliveredShipments: number;
+  totalDrivers: number;
+  activeDrivers: number;
+  activeShifts: number;
+  trackedVehicles: number;
+  totalWarehouses: number;
+  totalInventoryItems: number;
+  lowStockItems: number;
+  totalInvoices: number;
+  pendingClaims: number;
+  totalPaidAmount: number;
+}
