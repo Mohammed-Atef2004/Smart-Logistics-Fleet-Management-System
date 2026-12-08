@@ -2,7 +2,7 @@ import { CurrencyPipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { InvoiceDto, InvoiceStatus, extractId } from '../../core/models/api.models';
+import { InvoiceDetailsDto, InvoiceStatus, extractId } from '../../core/models/api.models';
 import { InvoicesService } from '../../core/services/api/invoices.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
@@ -27,7 +27,7 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
         <button type="button" class="btn btn-danger" (click)="cancel()">Cancel Invoice</button>
         <a
           [routerLink]="['/payments']"
-          [queryParams]="{ invoiceId: invoiceId, amount: invoice()?.price ?? 0 }"
+          [queryParams]="{ invoiceId: invoiceId, amount: invoice()?.totalPrice ?? 0 }"
           class="btn btn-success"
         >
           Process Payment
@@ -36,15 +36,9 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
     </div>
 
     @if (errorMsg()) {
-      <div class="alert alert-warning">
+      <div class="alert alert-danger">
         <app-icon name="alert" [size]="17" />
-        <div>
-          <strong>Invoice endpoint notice:</strong> {{ errorMsg() }}
-          <div style="font-size:12px;margin-top:4px">
-            Note: In the backend, <code>InvoiceController</code> binds <code>InvoiceId</code> from route/header
-            without a <code>TypeConverter</code>, which can return 400 on individual invoice actions until fixed on the API.
-          </div>
-        </div>
+        <span>{{ errorMsg() }}</span>
       </div>
     }
 
@@ -56,12 +50,52 @@ import { StatusBadgeComponent } from '../../shared/components/status-badge.compo
         </div>
         <div class="stat-card">
           <div class="stat-top"><span>Total Amount</span></div>
-          <div class="stat-value">{{ inv.price | currency }}</div>
+          <div class="stat-value">{{ inv.totalPrice | currency }}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-top"><span>Line Items</span></div>
+          <div class="stat-value">{{ inv.items.length }}</div>
         </div>
         <div class="stat-card">
           <div class="stat-top"><span>Status</span></div>
           <div class="stat-value"><app-status-badge [status]="statusName(inv.status)" /></div>
         </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h2>Line Items</h2></div>
+        @if (inv.items.length === 0) {
+          <div class="empty-state">
+            <div class="empty-icon"><app-icon name="file-text" [size]="22" /></div>
+            <h3>No line items yet</h3>
+            <p>Add a line item below before issuing this invoice.</p>
+          </div>
+        } @else {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th>Unit Price</th>
+                  <th>Quantity</th>
+                  <th style="text-align:right">Line Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (item of inv.items; track $index) {
+                  <tr>
+                    <td>{{ item.description }}</td>
+                    <td class="tabular">{{ item.price | currency }}</td>
+                    <td class="tabular">{{ item.quantity }}</td>
+                    <td class="tabular" style="text-align:right">
+                      <strong>{{ item.lineTotal | currency }}</strong>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
       </div>
     }
 
@@ -101,7 +135,7 @@ export class InvoiceDetailComponent implements OnInit {
   private readonly api = inject(InvoicesService);
   private readonly toast = inject(ToastService);
 
-  readonly invoice = signal<InvoiceDto | null>(null);
+  readonly invoice = signal<InvoiceDetailsDto | null>(null);
   readonly errorMsg = signal('');
   readonly submitting = signal(false);
   readonly extractId = extractId;

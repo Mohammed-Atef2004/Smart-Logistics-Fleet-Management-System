@@ -451,8 +451,23 @@ export interface InventoryItemDetailsDto {
 
 export interface InvoiceDto {
   id: StronglyTypedId;
-  price: number;
   status: InvoiceStatus | string;
+  totalPrice: number;
+  itemCount: number;
+}
+
+export interface InvoiceItemDto {
+  description: string;
+  price: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface InvoiceDetailsDto {
+  id: StronglyTypedId;
+  status: InvoiceStatus | string;
+  totalPrice: number;
+  items: InvoiceItemDto[];
 }
 
 export interface PaymentDetailsDto {

@@ -25,7 +25,9 @@ describe('InvoicesComponent', () => {
   beforeEach(async () => {
     getPage.mockReset();
     create.mockReset();
-    getPage.mockReturnValue(of(invoicePage([{ id: 'inv-1', price: 120, status: 'Draft' }])));
+    getPage.mockReturnValue(
+      of(invoicePage([{ id: 'inv-1', totalPrice: 120, itemCount: 2, status: 'Draft' }]))
+    );
 
     await TestBed.configureTestingModule({
       imports: [InvoicesComponent],
@@ -54,12 +56,21 @@ describe('InvoicesComponent', () => {
     );
   });
 
+  it('renders the invoice total and line item count from the summary endpoint', () => {
+    const fixture = TestBed.createComponent(InvoicesComponent);
+    fixture.detectChanges();
+
+    const cells = fixture.nativeElement.querySelectorAll('tbody tr:first-child td');
+    expect(cells[1].textContent).toContain('120');
+    expect(cells[2].textContent.trim()).toBe('2');
+  });
+
   it('re-queries the API when the pager requests another page', () => {
     const fixture = TestBed.createComponent(InvoicesComponent);
     fixture.detectChanges();
 
     getPage.mockReturnValue(
-      of(invoicePage([{ id: 'inv-21', price: 80, status: 'Issued' }], 2))
+      of(invoicePage([{ id: 'inv-21', totalPrice: 80, itemCount: 1, status: 'Issued' }], 2))
     );
     fixture.componentInstance.goToPage(2);
     fixture.detectChanges();
