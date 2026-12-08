@@ -41,16 +41,9 @@ import { ModalDirective } from '../../shared/directives/modal.directive';
     </div>
 
     @if (errorMsg()) {
-      <div class="alert alert-warning">
+      <div class="alert alert-danger">
         <app-icon name="alert" [size]="17" />
-        <div>
-          <strong>Could not load warehouse details:</strong> {{ errorMsg() }}
-          <div style="font-size:12px;margin-top:4px">
-            Note: In the backend <code>WarehousesController.GetById</code> accepts strongly-typed
-            <code>WarehouseId</code> without a route TypeConverter, which can return 400 on GET.
-            Mutations (Add Location, Update Address, Assign Item, Deactivate) bind <code>Guid</code> directly.
-          </div>
-        </div>
+        <span>Could not load warehouse details: {{ errorMsg() }}</span>
       </div>
     }
 

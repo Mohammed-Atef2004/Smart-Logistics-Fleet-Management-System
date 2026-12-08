@@ -4,6 +4,7 @@ using Application.Features.Users.Commands.Admin.Deactivate;
 using Application.Features.Users.Commands.Admin.Delete;
 using Application.Features.Users.Commands.Admin.ReActivate;
 using Application.Features.Users.Commands.Admin.UnlockAccount;
+using Application.Features.Users.Queries.GetUsers;
 using Domain.Users;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -24,6 +25,23 @@ public sealed class AdminController : ControllerBase
     private Guid CurrentUserId =>
      Guid.Parse(User.FindFirstValue("domain_user_id")
      ?? throw new UnauthorizedAccessException("User ID not found in claims"));
+
+    // --- GET api/admin/users ---------------------------------------------------
+
+    [HttpGet]
+    public async Task<IActionResult> GetUsers(
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? search = null,
+        [FromQuery] string? role = null,
+        [FromQuery] string? status = null,
+        CancellationToken ct = default)
+    {
+        var result = await _sender.Send(
+            new GetUsersQuery(pageNumber, pageSize, search, role, status), ct);
+
+        return result.IsSuccess ? Ok(result.Value) : this.ToProblemResult(result.Error);
+    }
 
     // --- PUT api/admin/users/{userId}/role ------------------------------------
 

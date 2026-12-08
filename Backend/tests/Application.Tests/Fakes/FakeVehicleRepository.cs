@@ -16,7 +16,7 @@ public sealed class FakeVehicleRepository : IVehicleRepository
 
     public List<Vehicle> Added { get; } = [];
 
-    public IQueryable<Vehicle> EntityQuery => _vehicles.Values.AsQueryable();
+    public IQueryable<Vehicle> EntityQuery => _vehicles.Values.AsAsyncQueryable();
 
     public FakeVehicleRepository(params Vehicle[] seed)
     {

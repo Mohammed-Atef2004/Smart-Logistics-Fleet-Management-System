@@ -27,7 +27,7 @@ namespace API
 {
     public class Program
     {
-        public static void Main(string[] args)
+        public static async Task Main(string[] args)
         {
             JwtSecurityTokenHandler.DefaultInboundClaimTypeMap.Clear();
 
@@ -304,6 +304,16 @@ namespace API
                 using var scope = app.Services.CreateScope();
                 var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 dbContext.Database.Migrate();
+            }
+
+            // Optional startup seeding (roles + first SuperAdmin). Runs after
+            // migrations so the identity tables exist. No-op unless
+            // Seed:Enabled is true.
+            if (builder.Configuration.GetValue<bool>("Seed:Enabled"))
+            {
+                using var scope = app.Services.CreateScope();
+                var seeder = scope.ServiceProvider.GetRequiredService<IdentitySeeder>();
+                await seeder.SeedAsync();
             }
 
             // ==========================

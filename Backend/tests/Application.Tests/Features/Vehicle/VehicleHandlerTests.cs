@@ -5,6 +5,7 @@ using Application.Features.Vehicle.Commands.RescheduleMaintenance;
 using Application.Features.Vehicle.Commands.RetireVehicle;
 using Application.Features.Vehicle.Commands.ScheduleMaintenance;
 using Application.Features.Vehicle.Commands.UpdateVehicleStatus;
+using Application.Features.Vehicle.Queries.GetAll;
 using Application.Features.Vehicle.Queries.GetById;
 using Application.Tests.Fakes;
 using Domain.SharedKernel;
@@ -324,5 +325,66 @@ public class VehicleHandlerTests
 
         result.IsSuccess.Should().BeTrue();
         result.Value.LastMaintenanceDate.Should().BeNull();
+    }
+
+    // ───────────────── GetAllVehiclesQueryHandler ─────────────────
+
+    [Fact]
+    public async Task GetAllVehicles_Should_Return_Paged_Mapped_Items()
+    {
+        var first = VehicleAggregate.Register(
+            VehiclePlateNumber.Create("AA-100").Value,
+            VehicleSpecification.Create("Volvo", 2024, "Diesel").Value,
+            _repo).Value;
+        var second = VehicleAggregate.Register(
+            VehiclePlateNumber.Create("BB-200").Value,
+            VehicleSpecification.Create("Scania", 2023, "Diesel").Value,
+            _repo).Value;
+        await _repo.AddAsync(first);
+        await _repo.AddAsync(second);
+
+        var handler = new GetAllVehiclesQueryHandler(_repo);
+        var result = await handler.Handle(new GetAllVehiclesQuery(1, 1), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Items.Should().ContainSingle();
+        result.Value.TotalCount.Should().Be(2);
+        result.Value.TotalPages.Should().Be(2);
+        result.Value.Items[0].PlateNumber.Should().Be("AA-100");
+        result.Value.Items[0].Status.Should().Be(nameof(VehicleStatus.Available));
+    }
+
+    [Fact]
+    public async Task GetAllVehicles_Should_Filter_By_Status()
+    {
+        var active = VehicleAggregate.Register(
+            VehiclePlateNumber.Create("CC-300").Value,
+            VehicleSpecification.Create("Volvo", 2024, "Diesel").Value,
+            _repo).Value;
+        var retired = VehicleAggregate.Register(
+            VehiclePlateNumber.Create("DD-400").Value,
+            VehicleSpecification.Create("Scania", 2023, "Diesel").Value,
+            _repo).Value;
+        retired.Retire();
+        await _repo.AddAsync(active);
+        await _repo.AddAsync(retired);
+
+        var handler = new GetAllVehiclesQueryHandler(_repo);
+        var result = await handler.Handle(new GetAllVehiclesQuery(1, 20, "Retired"), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Items.Should().ContainSingle();
+        result.Value.Items[0].Id.Should().Be(retired.Id.Value);
+    }
+
+    [Fact]
+    public async Task GetAllVehicles_With_Invalid_Status_Should_Fail()
+    {
+        var handler = new GetAllVehiclesQueryHandler(_repo);
+
+        var result = await handler.Handle(new GetAllVehiclesQuery(1, 20, "Flying"), CancellationToken.None);
+
+        result.IsFailure.Should().BeTrue();
+        result.Error.Code.Should().Be("Vehicle.InvalidStatus");
     }
 }

@@ -1,65 +1,71 @@
-import { DatePipe } from '@angular/common';
-import { Component, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
+import { VehicleListItemDto } from '../../core/models/api.models';
 import { VehiclesService } from '../../core/services/api/vehicles.service';
-import { RecentRegistryService } from '../../core/services/recent-registry.service';
 import { ToastService } from '../../core/services/toast.service';
 import { parseApiError } from '../../core/utils/error-parser';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
+import { PaginationComponent } from '../../shared/components/pagination.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
+import { TableSkeletonComponent } from '../../shared/components/table-skeleton.component';
 import { ModalDirective } from '../../shared/directives/modal.directive';
 
 @Component({
   selector: 'app-vehicles',
   standalone: true,
-  imports: [FormsModule, RouterLink, DatePipe, AppIconComponent, StatusBadgeComponent, ModalDirective],
+  imports: [
+    FormsModule,
+    RouterLink,
+    AppIconComponent,
+    PaginationComponent,
+    StatusBadgeComponent,
+    TableSkeletonComponent,
+    ModalDirective
+  ],
   template: `
     <div class="page-header">
       <div>
         <h1>Fleet Vehicles</h1>
-        <p>Register vehicles, look up vehicle telemetry by ID, and manage maintenance &amp; fuel logs.</p>
+        <p>Browse the registered fleet, open a vehicle to manage maintenance, fuel logs and status.</p>
       </div>
       <div class="header-actions">
+        <button type="button" class="btn btn-secondary" (click)="load()" [disabled]="loading()">
+          <app-icon name="refresh" [size]="15" /> Refresh
+        </button>
         <button type="button" class="btn btn-primary" (click)="showRegister.set(true)">
           <app-icon name="plus" [size]="15" /> Register Vehicle
         </button>
       </div>
     </div>
 
-    <div class="alert alert-info">
-      <app-icon name="alert" [size]="17" />
-      <div>
-        <strong>Workspace Fleet Registry:</strong> The backend exposes <code>GET /api/vehicles/&#123;id&#125;</code>
-        and <code>POST /api/vehicles</code> (no bulk list endpoint yet). Every vehicle you register or look up
-        below is automatically tracked in your local fleet directory.
-      </div>
-    </div>
-
-    <div class="card" style="margin-bottom: 20px;">
-      <div class="card-header"><h2>Lookup Vehicle by UUID</h2></div>
-      <form class="card-body lookup-row" (ngSubmit)="lookupById()">
-        <input
-          name="lookupId"
-          required
-          [(ngModel)]="lookupId"
-          placeholder="Enter Vehicle GUID (e.g. 3fa85f64-5717-4562-b3fc-2c963f66afa6)"
-          class="mono"
-        />
-        <button type="submit" class="btn btn-primary" [disabled]="loading()">
-          {{ loading() ? 'Searching...' : 'Fetch Vehicle' }}
-        </button>
-      </form>
-    </div>
+    @if (errorMsg()) {
+      <div class="alert alert-danger">{{ errorMsg() }}</div>
+    }
 
     <div class="card">
-      <div class="card-header">
-        <h2>Tracked Vehicles ({{ registry.vehicles().length }})</h2>
+      <div class="toolbar">
+        <div class="filter-pills">
+          @for (status of statuses; track status) {
+            <button
+              type="button"
+              class="filter-pill"
+              [class.active]="statusFilter() === status"
+              (click)="setStatus(status)"
+            >
+              {{ status }}
+            </button>
+          }
+        </div>
       </div>
-      @if (registry.vehicles().length === 0) {
+
+      @if (loading()) {
+        <app-table-skeleton [rows]="6" [columns]="6" />
+      } @else if (vehicles().length === 0) {
         <div class="empty-state">
-          <h3>No tracked vehicles yet</h3>
-          <p>Register a new vehicle or look up an existing vehicle UUID above.</p>
+          <div class="empty-icon"><app-icon name="truck" [size]="22" /></div>
+          <h3>No vehicles found</h3>
+          <p>Register a vehicle or change the status filter.</p>
         </div>
       } @else {
         <div class="table-wrap">
@@ -69,25 +75,23 @@ import { ModalDirective } from '../../shared/directives/modal.directive';
                 <th>Plate Number</th>
                 <th>Model</th>
                 <th>Year</th>
+                <th>Engine</th>
                 <th>Status</th>
-                <th>Vehicle ID</th>
-                <th>Last Viewed</th>
                 <th></th>
               </tr>
             </thead>
             <tbody>
-              @for (v of registry.vehicles(); track v.id) {
+              @for (v of vehicles(); track v.id) {
                 <tr>
                   <td>
                     <a [routerLink]="['/vehicles', v.id]" class="mono">
-                      <strong>{{ v.plateNumber || 'Lookup' }}</strong>
+                      <strong>{{ v.plateNumber }}</strong>
                     </a>
                   </td>
-                  <td>{{ v.model || '—' }}</td>
-                  <td class="tabular">{{ v.year || '—' }}</td>
-                  <td><app-status-badge [status]="v.status || 'Unknown'" /></td>
-                  <td class="mono">{{ v.id }}</td>
-                  <td class="tabular">{{ v.addedAt | date: 'short' }}</td>
+                  <td>{{ v.model }}</td>
+                  <td class="tabular">{{ v.year }}</td>
+                  <td>{{ v.engineType }}</td>
+                  <td><app-status-badge [status]="v.status" /></td>
                   <td style="text-align:right">
                     <a [routerLink]="['/vehicles', v.id]" class="btn btn-sm btn-secondary">Manage</a>
                   </td>
@@ -97,6 +101,15 @@ import { ModalDirective } from '../../shared/directives/modal.directive';
           </table>
         </div>
       }
+
+      <app-pagination
+        [page]="page()"
+        [pageSize]="pageSize"
+        [totalCount]="totalCount()"
+        [totalPages]="totalPages()"
+        [disabled]="loading()"
+        (pageChange)="goToPage($event)"
+      />
     </div>
 
     @if (showRegister()) {
@@ -148,33 +161,24 @@ import { ModalDirective } from '../../shared/directives/modal.directive';
         </div>
       </div>
     }
-  `,
-  styles: [`
-    .lookup-row {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      input {
-        flex: 1;
-        min-width: 240px;
-        padding: 8px 12px;
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-sm);
-        font-size: 13.5px;
-      }
-    }
-  `]
+  `
 })
-export class VehiclesComponent {
+export class VehiclesComponent implements OnInit {
   private readonly api = inject(VehiclesService);
-  readonly registry = inject(RecentRegistryService);
   private readonly toast = inject(ToastService);
-  private readonly router = inject(Router);
+
+  readonly statuses = ['All', 'Available', 'InUse', 'InMaintenance', 'Retired'];
+  readonly pageSize = 20;
 
   readonly loading = signal(false);
   readonly submitting = signal(false);
   readonly showRegister = signal(false);
-  lookupId = '';
+  readonly errorMsg = signal('');
+  readonly vehicles = signal<VehicleListItemDto[]>([]);
+  readonly statusFilter = signal('All');
+  readonly page = signal(1);
+  readonly totalPages = signal(0);
+  readonly totalCount = signal(0);
 
   form = {
     plateNumber: '',
@@ -183,30 +187,55 @@ export class VehiclesComponent {
     engineType: 'Diesel'
   };
 
-  lookupById(): void {
-    const id = this.lookupId.trim();
-    if (!id) return;
+  ngOnInit(): void {
+    this.load();
+  }
+
+  load(): void {
     this.loading.set(true);
-    this.api.getById(id).subscribe({
-      next: () => {
+    this.errorMsg.set('');
+    this.api.getPage(this.page(), this.pageSize, this.statusFilter()).subscribe({
+      next: (result) => {
+        this.vehicles.set(result.items);
+        this.page.set(result.pageNumber);
+        this.totalPages.set(result.totalPages);
+        this.totalCount.set(result.totalCount);
         this.loading.set(false);
-        this.router.navigate(['/vehicles', id]);
       },
       error: (err) => {
         this.loading.set(false);
-        this.toast.error('Vehicle not found', parseApiError(err));
+        this.errorMsg.set(parseApiError(err));
       }
     });
+  }
+
+  setStatus(status: string): void {
+    if (this.statusFilter() === status) return;
+    this.statusFilter.set(status);
+    this.page.set(1);
+    this.load();
+  }
+
+  goToPage(page: number): void {
+    this.page.set(page);
+    this.load();
   }
 
   registerVehicle(): void {
     this.submitting.set(true);
     this.api.register(this.form).subscribe({
-      next: (id) => {
+      next: () => {
         this.submitting.set(false);
         this.showRegister.set(false);
         this.toast.success('Vehicle registered', `Plate ${this.form.plateNumber}`);
-        if (id) this.router.navigate(['/vehicles', id]);
+        this.form = {
+          plateNumber: '',
+          model: '',
+          year: new Date().getFullYear(),
+          engineType: 'Diesel'
+        };
+        this.page.set(1);
+        this.load();
       },
       error: (err) => {
         this.submitting.set(false);

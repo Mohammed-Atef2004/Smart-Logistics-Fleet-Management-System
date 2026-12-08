@@ -203,6 +203,19 @@ export interface UserProfile {
   lastLogin?: string | null;
 }
 
+export interface AdminUserDto {
+  id: string;
+  email: string;
+  username: string;
+  fullName: string;
+  role: string;
+  isActive: boolean;
+  isEmailConfirmed: boolean;
+  isDeleted: boolean;
+  registeredAt: string;
+  lastLoginAt?: string | null;
+}
+
 export interface Setup2FAResponse {
   secret: string;
   qrCodeUri: string;
@@ -251,6 +264,15 @@ export interface VehicleDetailsDto {
   model: string;
   year: number;
   lastMaintenanceDate?: string | null;
+}
+
+export interface VehicleListItemDto {
+  id: string;
+  plateNumber: string;
+  status: string;
+  model: string;
+  year: number;
+  engineType: string;
 }
 
 export interface RegisterVehicleRequest {
@@ -429,8 +451,23 @@ export interface InventoryItemDetailsDto {
 
 export interface InvoiceDto {
   id: StronglyTypedId;
-  price: number;
   status: InvoiceStatus | string;
+  totalPrice: number;
+  itemCount: number;
+}
+
+export interface InvoiceItemDto {
+  description: string;
+  price: number;
+  quantity: number;
+  lineTotal: number;
+}
+
+export interface InvoiceDetailsDto {
+  id: StronglyTypedId;
+  status: InvoiceStatus | string;
+  totalPrice: number;
+  items: InvoiceItemDto[];
 }
 
 export interface PaymentDetailsDto {
@@ -524,4 +561,24 @@ export interface SubmitClaimRequest {
   documentFileUrl?: string | null;
   documentContentType?: string | null;
   documentFileSizeBytes?: number | null;
+}
+
+// ==========================================
+// Dashboard
+// ==========================================
+
+export interface DashboardSummaryDto {
+  totalShipments: number;
+  inTransitShipments: number;
+  deliveredShipments: number;
+  totalDrivers: number;
+  activeDrivers: number;
+  activeShifts: number;
+  trackedVehicles: number;
+  totalWarehouses: number;
+  totalInventoryItems: number;
+  lowStockItems: number;
+  totalInvoices: number;
+  pendingClaims: number;
+  totalPaidAmount: number;
 }

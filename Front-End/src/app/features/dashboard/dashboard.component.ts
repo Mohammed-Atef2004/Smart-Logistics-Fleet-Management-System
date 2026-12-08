@@ -4,27 +4,33 @@ import { RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import {
   ClaimSummaryDto,
-  DriverDto,
+  DashboardSummaryDto,
   InventoryItemListDto,
-  InvoiceDto,
-  PaymentListItemDto,
-  ShiftDto,
-  ShipmentListDto,
-  WarehouseListItem,
-  extractId
+  ShipmentListDto
 } from '../../core/models/api.models';
 import { ClaimsService } from '../../core/services/api/claims.service';
-import { DriversService } from '../../core/services/api/drivers.service';
+import { DashboardService } from '../../core/services/api/dashboard.service';
 import { InventoryService } from '../../core/services/api/inventory.service';
-import { InvoicesService } from '../../core/services/api/invoices.service';
-import { PaymentsService } from '../../core/services/api/payments.service';
-import { ShiftsService } from '../../core/services/api/shifts.service';
 import { ShipmentsService } from '../../core/services/api/shipments.service';
-import { WarehousesService } from '../../core/services/api/warehouses.service';
-import { RecentRegistryService } from '../../core/services/recent-registry.service';
 import { AppIconComponent } from '../../shared/components/app-icon.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
 import { TableSkeletonComponent } from '../../shared/components/table-skeleton.component';
+
+const EMPTY_SUMMARY: DashboardSummaryDto = {
+  totalShipments: 0,
+  inTransitShipments: 0,
+  deliveredShipments: 0,
+  totalDrivers: 0,
+  activeDrivers: 0,
+  activeShifts: 0,
+  trackedVehicles: 0,
+  totalWarehouses: 0,
+  totalInventoryItems: 0,
+  lowStockItems: 0,
+  totalInvoices: 0,
+  pendingClaims: 0,
+  totalPaidAmount: 0
+};
 
 @Component({
   selector: 'app-dashboard',
@@ -66,9 +72,9 @@ import { TableSkeletonComponent } from '../../shared/components/table-skeleton.c
           <div class="skeleton stat-skeleton"></div>
           <div class="skeleton stat-sub-skeleton"></div>
         } @else {
-          <div class="stat-value">{{ shipments().length }}</div>
+          <div class="stat-value">{{ summary().totalShipments }}</div>
           <div class="stat-sub">
-            {{ inTransitCount() }} active in transit · {{ deliveredCount() }} delivered
+            {{ summary().inTransitShipments }} active in transit · {{ summary().deliveredShipments }} delivered
           </div>
         }
       </div>
@@ -82,9 +88,9 @@ import { TableSkeletonComponent } from '../../shared/components/table-skeleton.c
           <div class="skeleton stat-skeleton"></div>
           <div class="skeleton stat-sub-skeleton"></div>
         } @else {
-          <div class="stat-value">{{ activeDriversCount() }} / {{ drivers().length }}</div>
+          <div class="stat-value">{{ summary().activeDrivers }} / {{ summary().totalDrivers }}</div>
           <div class="stat-sub">
-            {{ activeShiftsCount() }} active shifts · {{ trackedVehiclesCount() }} tracked vehicles
+            {{ summary().activeShifts }} active shifts · {{ summary().trackedVehicles }} tracked vehicles
           </div>
         }
       </div>
@@ -98,9 +104,9 @@ import { TableSkeletonComponent } from '../../shared/components/table-skeleton.c
           <div class="skeleton stat-skeleton"></div>
           <div class="skeleton stat-sub-skeleton"></div>
         } @else {
-          <div class="stat-value">{{ warehouses().length }} WH</div>
+          <div class="stat-value">{{ summary().totalWarehouses }} WH</div>
           <div class="stat-sub">
-            {{ inventory().length }} SKUs · {{ lowStockCount() }} low/out of stock
+            {{ summary().totalInventoryItems }} SKUs · {{ summary().lowStockItems }} low/out of stock
           </div>
         }
       </div>
@@ -114,9 +120,9 @@ import { TableSkeletonComponent } from '../../shared/components/table-skeleton.c
           <div class="skeleton stat-skeleton"></div>
           <div class="skeleton stat-sub-skeleton"></div>
         } @else {
-          <div class="stat-value">{{ totalPaidAmount() | currency }}</div>
+          <div class="stat-value">{{ summary().totalPaidAmount | currency }}</div>
           <div class="stat-sub">
-            {{ invoices().length }} invoices · {{ pendingClaims().length }} pending claims
+            {{ summary().totalInvoices }} invoices · {{ summary().pendingClaims }} pending claims
           </div>
         }
       </div>
@@ -341,52 +347,19 @@ import { TableSkeletonComponent } from '../../shared/components/table-skeleton.c
 })
 export class DashboardComponent implements OnInit {
   private readonly shipmentsApi = inject(ShipmentsService);
-  private readonly driversApi = inject(DriversService);
-  private readonly shiftsApi = inject(ShiftsService);
-  private readonly warehousesApi = inject(WarehousesService);
   private readonly inventoryApi = inject(InventoryService);
-  private readonly invoicesApi = inject(InvoicesService);
-  private readonly paymentsApi = inject(PaymentsService);
   private readonly claimsApi = inject(ClaimsService);
-  private readonly registry = inject(RecentRegistryService);
+  private readonly dashboardApi = inject(DashboardService);
 
   readonly loading = signal(false);
   readonly shipments = signal<ShipmentListDto[]>([]);
-  readonly drivers = signal<DriverDto[]>([]);
-  readonly shifts = signal<ShiftDto[]>([]);
-  readonly warehouses = signal<WarehouseListItem[]>([]);
   readonly inventory = signal<InventoryItemListDto[]>([]);
-  readonly invoices = signal<InvoiceDto[]>([]);
-  readonly payments = signal<PaymentListItemDto[]>([]);
   readonly pendingClaims = signal<ClaimSummaryDto[]>([]);
+  readonly summary = signal<DashboardSummaryDto>(EMPTY_SUMMARY);
 
-  readonly inTransitCount = computed(
-    () =>
-      this.shipments().filter((s) =>
-        ['InTransit', 'AtCustoms', 'OutForDelivery', 'ReadyForPickup'].includes(s.status)
-      ).length
-  );
-  readonly deliveredCount = computed(
-    () => this.shipments().filter((s) => s.status === 'Delivered').length
-  );
-  readonly activeDriversCount = computed(
-    () => this.drivers().filter((d) => d.status === 'Active').length
-  );
-  readonly activeShiftsCount = computed(
-    () => this.shifts().filter((s) => s.status === 'Active').length
-  );
-  readonly trackedVehiclesCount = computed(() => this.registry.vehicles().length);
   readonly lowStockItems = computed(() =>
-    this.inventory().filter((i) => i.needsReorder || i.isOutOfStock)
+    this.inventory().filter((item) => item.needsReorder || item.isOutOfStock)
   );
-  readonly lowStockCount = computed(() => this.lowStockItems().length);
-  readonly totalPaidAmount = computed(() =>
-    this.payments()
-      .filter((p) => p.status === 'Processed')
-      .reduce((acc, p) => acc + p.amount, 0)
-  );
-
-  readonly extractId = extractId;
 
   ngOnInit(): void {
     this.load();
@@ -395,22 +368,14 @@ export class DashboardComponent implements OnInit {
   load(): void {
     this.loading.set(true);
     forkJoin({
+      summary: this.dashboardApi.getSummary().pipe(catchError(() => of(EMPTY_SUMMARY))),
       shipments: this.shipmentsApi.getAll().pipe(catchError(() => of([]))),
-      drivers: this.driversApi.getAll().pipe(catchError(() => of([]))),
-      shifts: this.shiftsApi.getAll().pipe(catchError(() => of([]))),
-      warehouses: this.warehousesApi.getAll(true).pipe(catchError(() => of([]))),
       inventory: this.inventoryApi.getAll(true).pipe(catchError(() => of([]))),
-      invoices: this.invoicesApi.getAll().pipe(catchError(() => of([]))),
-      payments: this.paymentsApi.getHistory().pipe(catchError(() => of([]))),
       claims: this.claimsApi.getPending().pipe(catchError(() => of([])))
     }).subscribe((res) => {
+      this.summary.set(res.summary);
       this.shipments.set(res.shipments);
-      this.drivers.set(res.drivers);
-      this.shifts.set(res.shifts);
-      this.warehouses.set(res.warehouses);
       this.inventory.set(res.inventory);
-      this.invoices.set(res.invoices);
-      this.payments.set(res.payments);
       this.pendingClaims.set(res.claims);
       this.loading.set(false);
     });

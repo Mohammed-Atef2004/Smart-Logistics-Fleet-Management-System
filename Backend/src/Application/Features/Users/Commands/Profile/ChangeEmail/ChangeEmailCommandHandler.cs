@@ -114,7 +114,7 @@ namespace Application.Features.Users.Commands.Profile.ChangeEmail
             byte[] tokenBytes = Encoding.UTF8.GetBytes(token);
             string safeToken = Base64Url.Encode(tokenBytes);
             string safeEmail = WebUtility.UrlEncode(newEmailResult.Value.Value);
-            var confirmationLink = $"{_apiSettings.BaseUrl}/api/authentication/confirm-email-change?" +
+            var confirmationLink = $"{_apiSettings.ClientBaseUrl}/auth/confirm-email-change?" +
                                    $"userId={user.Id}&" +
                                    $"newEmail={safeEmail}&" +
                                    $"token={safeToken}";

@@ -4,7 +4,7 @@
 ![C#](https://img.shields.io/badge/C%23-14-blue)
 ![SQL Server](https://img.shields.io/badge/SQL%20Server-2022-red)
 ![Architecture](https://img.shields.io/badge/Architecture-DDD%20%7C%20CQRS%20%7C%20Vertical%20Slice-success)
-![Tests](https://img.shields.io/badge/Tests-754%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-773%20passing-brightgreen)
 ![Observability](https://img.shields.io/badge/Observability-OpenTelemetry-blueviolet)
 
 SLFMS is a large-scale backend system built with .NET 10 to explore and apply modern enterprise software architecture patterns in a realistic logistics domain.
@@ -625,7 +625,12 @@ revocation survives a restart and works across multiple API instances.
   `[AllowAnonymous]`.
 - Role-Based Authorization
 - Claims-Based Authorization
-- Admin management endpoints separated into a dedicated `AdminController`
+- Admin management endpoints separated into a dedicated `AdminController`,
+  including a paged/searchable `GET api/admin/users` directory
+- Fleet listing via `GET api/vehicles` (paged, optional status filter)
+- Fleet-wide counters for the control-tower dashboard via
+  `GET api/dashboard/summary` (shipments, drivers, shifts, vehicles,
+  warehouses, inventory, invoices, claims and processed payments)
 
 ### Abuse Protection
 The anonymous authentication endpoints are throttled per client IP with the
@@ -773,9 +778,17 @@ cd Backend/src/API
 # Required: JWT signing key (HS256 requires at least 32 characters)
 dotnet user-secrets set "Jwt:SecretKey" "<long-random-value>"
 
-# Optional: SMTP credentials for confirmation / reset emails
+# Optional: SMTP credentials for confirmation / reset emails.
+# In Development the API defaults to EmailSettings:DeliveryMode=Console,
+# which logs the confirmation/reset link instead of sending mail.
 dotnet user-secrets set "EmailSettings:Email" "you@gmail.com"
 dotnet user-secrets set "EmailSettings:Password" "<app-password>"
+
+# Optional: seed the first SuperAdmin (and all roles) on startup.
+dotnet user-secrets set "Seed:Enabled" "true"
+dotnet user-secrets set "Seed:SuperAdmin:Email" "admin@slfms.local"
+dotnet user-secrets set "Seed:SuperAdmin:Username" "superadmin"
+dotnet user-secrets set "Seed:SuperAdmin:Password" "<strong-password>"
 
 # Optional: enable AI enrichment (OpenAI). Disabled by default.
 dotnet user-secrets set "Ai:Enabled" "true"
@@ -838,8 +851,21 @@ The non-secret defaults live in `API/appsettings.json`:
     "UseJsonConsole": false
   },
   "EmailSettings": {
+    "DeliveryMode": "Smtp",
     "Host": "smtp.gmail.com",
     "Port": 587
+  },
+  "ApiSettings": {
+    "BaseUrl": "https://localhost:7163",
+    "ClientBaseUrl": "http://localhost:4200"
+  },
+  "Seed": {
+    "Enabled": false,
+    "SuperAdmin": {
+      "Email": "",
+      "Username": "",
+      "Password": ""
+    }
   },
   "Ai": {
     "Enabled": false,
@@ -875,7 +901,7 @@ The repository ships production images for both services plus a Compose stack
 that runs SQL Server, Redis, the API and the Angular frontend together.
 
 ```bash
-cp .env.example .env          # then edit the two secrets
+cp .env.example .env          # then edit the secrets and SuperAdmin password
 docker compose up --build
 ```
 
@@ -898,6 +924,14 @@ health checks before starting.
 On startup the API applies EF Core migrations when `Database:AutoMigrate` is
 `true`. Compose enables it so a fresh SQL Server volume is initialised
 automatically; it stays `false` by default for normal `dotnet run` usage.
+
+Compose also enables the demo seeder: it creates the application roles and the
+first **SuperAdmin** from `SUPERADMIN_EMAIL`, `SUPERADMIN_USERNAME` and
+`SUPERADMIN_PASSWORD` in `.env`. No default password is committed; change it
+after the first sign-in. Account emails use `EmailSettings__DeliveryMode=Console`
+in Compose, so confirmation and password-reset links are printed to the API log
+instead of requiring SMTP credentials. Set `PUBLIC_CLIENT_URL` if the Angular
+app is not served on `http://localhost:4200`, so those links open the right host.
 
 Compose also turns on JSON console logging (`Logging__UseJsonConsole=true`).
 Set `OTLP_ENDPOINT` in `.env` to point the API at an OTLP collector; leave it
@@ -941,14 +975,14 @@ Publishing is gated on a green CI run:
 dotnet test
 ```
 
-The suite currently contains **754 passing tests**:
+The suite currently contains **773 passing tests**:
 
 - **Domain Unit Tests** (380) — aggregate behavior for all 10 aggregates (lifecycle transitions, invariants, value-object validation, money/currency rules, etc.)
-- **Application Handler Tests** (248) — commands and queries exercised with in-memory repositories, a fake unit of work, a fake payment gateway, a fake audit service and a fake AI service; they assert tracked reads, NotFound, invalid input, pagination metadata, persistence, and that AI enrichment degrades cleanly when disabled
+- **Application Handler Tests** (265) — commands and queries exercised with in-memory repositories, a fake unit of work, a fake payment gateway, a fake audit service and a fake AI service; they assert tracked reads, NotFound, invalid input, pagination metadata, persistence, and that AI enrichment degrades cleanly when disabled
 - **Architecture Tests** (6) — layer dependency and consistency rules enforced with NetArchTest (Domain has no Infrastructure references, handlers and aggregates are sealed, controllers share one namespace, etc.)
 - **Interceptor / Outbox Tests** (6) — events are written to the outbox in the same save, delivered after commit, retried with back-off, and a failed save produces no side effects (real DB constraint violation on SQLite in-memory)
 - **API Contract Tests** — the unified Problem Details contract over a real TestServer, plus composition-root guards (for example, every notification handler is registered exactly once)
-- **API Integration Tests** (10) — `WebApplicationFactory` boots the real pipeline against EF Core in-memory: health and readiness probes, `401` Problem Details, business endpoints protected by the fallback policy, login → authorized profile access, refresh tokens stored as digests, paginated list metadata, page-size clamping, outbox rows written on a real endpoint, and `429` rate limiting on login
+- **API Integration Tests** (12) — `WebApplicationFactory` boots the real pipeline against EF Core in-memory: health and readiness probes, `401` Problem Details, business endpoints protected by the fallback policy, login → authorized profile access, refresh tokens stored as digests, the dashboard summary counters, paginated list metadata, page-size clamping, outbox rows written on a real endpoint, and `429` rate limiting on login
 
 ---
 
@@ -963,6 +997,8 @@ The suite currently contains **754 passing tests**:
 - CQRS with 10 vertical slices
 - Six AI-assisted analytics features plus a fleet assistant, all deterministic-first with optional OpenAI enrichment
 - Full authentication stack (JWT + Refresh Tokens + TOTP 2FA + token blacklisting)
+- Opt-in startup seeder for identity roles and the first SuperAdmin (config-driven, no default password)
+- Email confirmation/reset links target the Angular app, with a Console delivery mode for development and demos
 - Refresh tokens hashed at rest (SHA-256) and a Redis-backed distributed token blacklist
 - Authenticated-by-default API surface (global fallback policy) with explicit anonymous auth/health endpoints
 - Per-IP rate limiting on login/register/password-reset/2FA endpoints (`429` Problem Details)
@@ -972,7 +1008,7 @@ The suite currently contains **754 passing tests**:
 - Soft delete and best-effort audit logging
 - OpenTelemetry traces/metrics, structured logging and `/health/live` + `/health/ready` probes
 - A hosted `BackgroundService` draining the outbox
-- 754 passing tests (Domain, Application, Architecture, Outbox/interceptor, API contract and end-to-end integration)
+- 773 passing tests (Domain, Application, Architecture, Outbox/interceptor, API contract and end-to-end integration)
 - Clean Domain layer (EF Core / ASP.NET / AutoMapper removed from Domain; enforced by architecture tests)
 - All projects unified on a single target framework (net10.0), packages upgraded to remove known vulnerabilities
 - Collection of known real bugs fixed (unassigned controller fields, shadowed repository context, null-dereference guards)

@@ -5,6 +5,7 @@ using Application.Features.Vehicle.Commands.RescheduleMaintenance;
 using Application.Features.Vehicle.Commands.RetireVehicle;
 using Application.Features.Vehicle.Commands.ScheduleMaintenance;
 using Application.Features.Vehicle.Commands.UpdateVehicleStatus;
+using Application.Features.Vehicle.Queries.GetAll;
 using Application.Features.Vehicle.Queries.GetById;
 using Domain.SharedKernel;
 using MediatR;
@@ -16,6 +17,19 @@ public class VehiclesController : ApiController
 {
     public VehiclesController(ISender sender) : base(sender)
     {
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetAll(
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? status = null,
+        CancellationToken ct = default)
+    {
+        var query = new GetAllVehiclesQuery(pageNumber, pageSize, status);
+        var result = await _sender.Send(query, ct);
+
+        return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 
     [HttpGet("{id:guid}")]

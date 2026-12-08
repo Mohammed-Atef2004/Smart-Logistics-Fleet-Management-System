@@ -44,7 +44,7 @@ import { TableSkeletonComponent } from '../../shared/components/table-skeleton.c
 
     <div class="card">
       @if (loading()) {
-        <app-table-skeleton [rows]="5" [columns]="4" />
+        <app-table-skeleton [rows]="5" [columns]="5" />
       } @else if (invoices().length === 0) {
         <div class="empty-state">
           <div class="empty-icon"><app-icon name="file-text" [size]="22" /></div>
@@ -58,6 +58,7 @@ import { TableSkeletonComponent } from '../../shared/components/table-skeleton.c
               <tr>
                 <th>Invoice ID</th>
                 <th>Total Amount</th>
+                <th>Items</th>
                 <th>Status</th>
                 <th style="text-align:right">Actions</th>
               </tr>
@@ -70,7 +71,8 @@ import { TableSkeletonComponent } from '../../shared/components/table-skeleton.c
                       {{ extractId(inv.id) }}
                     </a>
                   </td>
-                  <td class="tabular"><strong>{{ inv.price | currency }}</strong></td>
+                  <td class="tabular"><strong>{{ inv.totalPrice | currency }}</strong></td>
+                  <td class="tabular">{{ inv.itemCount }}</td>
                   <td><app-status-badge [status]="statusName(inv.status)" /></td>
                   <td style="text-align:right">
                     <div style="display:inline-flex;gap:6px">
@@ -79,7 +81,7 @@ import { TableSkeletonComponent } from '../../shared/components/table-skeleton.c
                       </a>
                       <a
                         [routerLink]="['/payments']"
-                        [queryParams]="{ invoiceId: extractId(inv.id), amount: inv.price }"
+                        [queryParams]="{ invoiceId: extractId(inv.id), amount: inv.totalPrice }"
                         class="btn btn-sm btn-primary"
                       >
                         Pay

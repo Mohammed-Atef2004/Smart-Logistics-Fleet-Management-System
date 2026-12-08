@@ -1,13 +1,18 @@
-import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { map, Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { InvoiceDto, PagedResult, StronglyTypedId } from '../../models/api.models';
+import {
+  InvoiceDetailsDto,
+  InvoiceDto,
+  PagedResult,
+  StronglyTypedId
+} from '../../models/api.models';
 
 @Injectable({ providedIn: 'root' })
 export class InvoicesService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${environment.apiUrl}/invoice`;
+  private readonly baseUrl = `${environment.apiUrl}/invoices`;
 
   getPage(pageNumber = 1, pageSize = 20): Observable<PagedResult<InvoiceDto>> {
     const params = new HttpParams()
@@ -20,8 +25,8 @@ export class InvoicesService {
     return this.getPage(pageNumber, pageSize).pipe(map((page) => page.items));
   }
 
-  getById(invoiceId: string): Observable<InvoiceDto> {
-    return this.http.get<InvoiceDto>(`${this.baseUrl}/${invoiceId}`);
+  getById(invoiceId: string): Observable<InvoiceDetailsDto> {
+    return this.http.get<InvoiceDetailsDto>(`${this.baseUrl}/${invoiceId}`);
   }
 
   create(): Observable<StronglyTypedId> {
@@ -32,8 +37,7 @@ export class InvoicesService {
     invoiceId: string,
     payload: { description: string; price: number; quantity: number }
   ): Observable<unknown> {
-    const headers = new HttpHeaders().set('invoiceId', invoiceId);
-    return this.http.post(`${this.baseUrl}/${invoiceId}/add-item`, payload, { headers });
+    return this.http.post(`${this.baseUrl}/${invoiceId}/add-item`, payload);
   }
 
   issue(invoiceId: string): Observable<unknown> {

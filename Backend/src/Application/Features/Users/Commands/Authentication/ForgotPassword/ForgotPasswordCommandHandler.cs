@@ -62,7 +62,7 @@ namespace Application.Features.Users.Commands.Authentication.ForgotPassword
                 var confirmToken = await _identityService.GenerateEmailConfirmationTokenAsync(user.IdentityId);
                 byte[] confirmTokenBytes = Encoding.UTF8.GetBytes(confirmToken);
                 string safeconfirmToken = Base64Url.Encode(confirmTokenBytes);
-                var confirmationLink = $"{_apiSettings.BaseUrl}/api/authentication/confirm-email?" +
+                var confirmationLink = $"{_apiSettings.ClientBaseUrl}/auth/confirm-email?" +
                     $"userId={user.Id}&" +
                     $"token={safeconfirmToken}";
                 var confirmResult =await _emailService.SendActivationReminderEmailAsync
@@ -131,7 +131,7 @@ namespace Application.Features.Users.Commands.Authentication.ForgotPassword
 
             byte[] tokenBytes = Encoding.UTF8.GetBytes(token);
             string safeToken = Base64Url.Encode(tokenBytes);
-            var resetLink = $"{_apiSettings.BaseUrl}/api/authentication/reset-password?" +
+            var resetLink = $"{_apiSettings.ClientBaseUrl}/auth/reset-password?" +
                 $"userId={user.Id}&" +
                 $"token={safeToken}";
 

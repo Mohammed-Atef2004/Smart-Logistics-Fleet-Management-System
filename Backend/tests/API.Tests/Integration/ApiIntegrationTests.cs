@@ -108,6 +108,26 @@ public class ApiIntegrationTests
     }
 
     [Fact]
+    public async Task Dashboard_summary_returns_global_counters_for_an_authenticated_user()
+    {
+        await using var factory = new ApiFactory();
+        var login = await factory.LoginAsync();
+
+        var response = await login.Client.GetAsync("/api/dashboard/summary");
+
+        response.StatusCode.Should().Be(
+            HttpStatusCode.OK,
+            $"body={await response.Content.ReadAsStringAsync()}");
+
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = payload.RootElement;
+        root.GetProperty("totalShipments").GetInt32().Should().Be(0);
+        root.GetProperty("trackedVehicles").GetInt32().Should().Be(0);
+        root.GetProperty("pendingClaims").GetInt32().Should().Be(0);
+        root.GetProperty("totalPaidAmount").GetDecimal().Should().Be(0m);
+    }
+
+    [Fact]
     public async Task Refresh_token_is_persisted_as_a_digest()
     {
         await using var factory = new ApiFactory();

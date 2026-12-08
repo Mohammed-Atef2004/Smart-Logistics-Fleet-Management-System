@@ -86,6 +86,7 @@ namespace Infrastructure.Persistence
             // 7. Register Services
             services.AddHttpContextAccessor();
             services.AddScoped<IIdentityService, IdentityService>();
+            services.AddScoped<IdentitySeeder>();
             services.AddScoped<ITotpService, TotpService>();
             services.AddScoped<IAuditService, AuditService>();
             services.AddScoped<ITokenService, TokenService>();

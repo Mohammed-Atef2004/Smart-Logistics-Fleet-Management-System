@@ -39,6 +39,39 @@ public sealed class FakeUserRepository : IUserRepository
         => Task.FromResult<IReadOnlyList<User>>(
             _users.Values.Where(u => u.Role == role && !u.IsDeleted).ToList());
 
+    public Task<(IReadOnlyList<User> Items, int TotalCount)> GetPagedAsync(
+        int pageNumber,
+        int pageSize,
+        string? search = null,
+        UserRole? role = null,
+        bool? isActive = null,
+        bool? isDeleted = null,
+        CancellationToken ct = default)
+    {
+        IEnumerable<User> query = _users.Values;
+
+        if (isDeleted.HasValue)
+            query = query.Where(u => u.IsDeleted == isDeleted.Value);
+        if (isActive.HasValue)
+            query = query.Where(u => u.IsActive == isActive.Value);
+        if (role.HasValue)
+            query = query.Where(u => u.Role == role.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(u =>
+                u.Email.Value.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || u.Username.Value.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || u.FullName.DisplayName.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var ordered = query.OrderByDescending(u => u.RegisteredAt).ToList();
+        var items = ordered.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+
+        return Task.FromResult<(IReadOnlyList<User>, int)>((items, ordered.Count));
+    }
+
     public Task AddAsync(User entity)
     {
         _users[entity.Id] = entity;
