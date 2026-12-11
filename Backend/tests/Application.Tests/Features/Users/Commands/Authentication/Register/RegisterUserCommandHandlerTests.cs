@@ -34,7 +34,8 @@ public class RegisterUserCommandHandlerTests
             _email,
             _audit,
             _http,
-            Options.Create(new ApiSettings { BaseUrl = "https://localhost:7163" }));
+            Options.Create(new ApiSettings { BaseUrl = "https://localhost:7163" }),
+            Options.Create(new EmailSettings { DeliveryMode = "Smtp" }));
     }
 
     private static RegisterUserCommand Command(
@@ -115,5 +116,45 @@ public class RegisterUserCommandHandlerTests
         result.IsSuccess.Should().BeTrue();
         _repo.Added.Should().ContainSingle();
         _audit.Entries.Should().Contain(e => e.Action == AuditActions.UserRegistered && !e.Succeeded);
+    }
+
+    private RegisterUserCommandHandler Handler(string deliveryMode) => new(
+        _repo,
+        _uow,
+        _identity,
+        _email,
+        _audit,
+        _http,
+        Options.Create(new ApiSettings { BaseUrl = "https://localhost:7163" }),
+        Options.Create(new EmailSettings { DeliveryMode = deliveryMode }));
+
+    [Theory]
+    [InlineData("Console")]
+    [InlineData("Log")]
+    public async Task Handle_LogOnlyDelivery_ShouldConfirmAccount_WithoutSendingEmail(string deliveryMode)
+    {
+        // Console/Log only writes the message to the API log, so the link can
+        // never reach an inbox: the account must be usable right away.
+        var result = await Handler(deliveryMode).Handle(Command(), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _repo.Added.Should().ContainSingle();
+        _repo.Added[0].IsEmailConfirmed.Should().BeTrue();
+        _repo.Updated.Should().ContainSingle();
+        _email.SentCount.Should().Be(0);
+        _audit.Entries.Should().Contain(e => e.Action == AuditActions.UserConfirmEmail && e.Succeeded);
+    }
+
+    [Fact]
+    public async Task Handle_SmtpDelivery_ShouldKeepAccountUnconfirmed_UntilTheLinkIsClicked()
+    {
+        var result = await _handler.Handle(Command(), CancellationToken.None);
+
+        result.IsSuccess.Should().BeTrue();
+        _repo.Added.Should().ContainSingle();
+        _repo.Added[0].IsEmailConfirmed.Should().BeFalse();
+        _repo.Updated.Should().BeEmpty();
+        _email.SentCount.Should().Be(1);
+        _audit.Entries.Should().NotContain(e => e.Action == AuditActions.UserConfirmEmail);
     }
 }
