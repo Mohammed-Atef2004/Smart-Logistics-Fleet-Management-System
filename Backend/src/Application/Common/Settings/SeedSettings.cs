@@ -12,6 +12,8 @@ public sealed class SeedSettings
     public bool Enabled { get; set; }
 
     public SuperAdminSeedSettings SuperAdmin { get; set; } = new();
+
+    public DemoDataSeedSettings DemoData { get; set; } = new();
 }
 
 public sealed class SuperAdminSeedSettings
@@ -21,4 +23,14 @@ public sealed class SuperAdminSeedSettings
     public string Password { get; set; } = string.Empty;
     public string FirstName { get; set; } = "System";
     public string LastName { get; set; } = "Administrator";
+}
+
+/// <summary>
+/// Opt-in demo business data (fleet, warehouses, inventory, shipments,
+/// invoices, payments and claims). It only runs when the business tables are
+/// empty, so enabling it on a database that already has data is a no-op.
+/// </summary>
+public sealed class DemoDataSeedSettings
+{
+    public bool Enabled { get; set; }
 }

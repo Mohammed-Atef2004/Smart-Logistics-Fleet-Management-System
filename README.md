@@ -4,7 +4,7 @@
 ![C#](https://img.shields.io/badge/C%23-14-blue)
 ![SQL Server](https://img.shields.io/badge/SQL%20Server-2022-red)
 ![Architecture](https://img.shields.io/badge/Architecture-DDD%20%7C%20CQRS%20%7C%20Vertical%20Slice-success)
-![Tests](https://img.shields.io/badge/Tests-775%20passing-brightgreen)
+![Tests](https://img.shields.io/badge/Tests-776%20passing-brightgreen)
 ![Observability](https://img.shields.io/badge/Observability-OpenTelemetry-blueviolet)
 
 SLFMS is a large-scale backend system built with .NET 10 to explore and apply modern enterprise software architecture patterns in a realistic logistics domain.
@@ -933,6 +933,14 @@ in Compose, so confirmation and password-reset links are printed to the API log
 instead of requiring SMTP credentials. Set `PUBLIC_CLIENT_URL` if the Angular
 app is not served on `http://localhost:4200`, so those links open the right host.
 
+For a demo that is not empty, Compose also seeds realistic business data
+(warehouses, inventory with movement history, vehicles with fuel readings and
+maintenance, drivers, shifts, shipments in every lifecycle state, invoices,
+payments and insurance claims). It runs only when the business tables are empty,
+so restarting the stack never duplicates it. Set `SEED_DEMO_DATA=false` in
+`.env` for a clean stack. Locally, enable it with
+`Seed__DemoData__Enabled=true` (it still requires `Seed__Enabled=true`).
+
 Compose also turns on JSON console logging (`Logging__UseJsonConsole=true`).
 Set `OTLP_ENDPOINT` in `.env` to point the API at an OTLP collector; leave it
 empty to keep traces and metrics in-process.
@@ -975,7 +983,7 @@ Publishing is gated on a green CI run:
 dotnet test
 ```
 
-The suite currently contains **775 passing tests**:
+The suite currently contains **776 passing tests**:
 
 - **Domain Unit Tests** (380) — aggregate behavior for all 10 aggregates (lifecycle transitions, invariants, value-object validation, money/currency rules, etc.)
 - **Application Handler Tests** (267) — commands and queries exercised with in-memory repositories, a fake unit of work, a fake payment gateway, a fake audit service and a fake AI service; they assert tracked reads, NotFound, invalid input, pagination metadata, persistence, and that AI enrichment degrades cleanly when disabled
@@ -983,6 +991,7 @@ The suite currently contains **775 passing tests**:
 - **Interceptor / Outbox Tests** (6) — events are written to the outbox in the same save, delivered after commit, retried with back-off, and a failed save produces no side effects (real DB constraint violation on SQLite in-memory)
 - **API Contract Tests** — the unified Problem Details contract over a real TestServer, plus composition-root guards (for example, every notification handler is registered exactly once)
 - **API Integration Tests** (12) — `WebApplicationFactory` boots the real pipeline against EF Core in-memory: health and readiness probes, `401` Problem Details, business endpoints protected by the fallback policy, login → authorized profile access, refresh tokens stored as digests, the dashboard summary counters, paginated list metadata, page-size clamping, outbox rows written on a real endpoint, and `429` rate limiting on login
+- **Demo Seeder Test** (1) — the demo dataset is built through the real aggregate APIs, covers every business area, writes no outbox messages, and is idempotent across restarts
 
 ---
 
@@ -998,6 +1007,7 @@ The suite currently contains **775 passing tests**:
 - Six AI-assisted analytics features plus a fleet assistant, all deterministic-first with optional OpenAI enrichment
 - Full authentication stack (JWT + Refresh Tokens + TOTP 2FA + token blacklisting)
 - Opt-in startup seeder for identity roles and the first SuperAdmin (config-driven, no default password)
+- Opt-in demo business-data seeder (warehouses, inventory history, vehicles, drivers, shifts, shipments, invoices, payments and claims) that only runs on an empty database
 - Email confirmation/reset links target the Angular app, with a Console delivery mode for development and demos
 - Refresh tokens hashed at rest (SHA-256) and a Redis-backed distributed token blacklist
 - Authenticated-by-default API surface (global fallback policy) with explicit anonymous auth/health endpoints
@@ -1008,7 +1018,7 @@ The suite currently contains **775 passing tests**:
 - Soft delete and best-effort audit logging
 - OpenTelemetry traces/metrics, structured logging and `/health/live` + `/health/ready` probes
 - A hosted `BackgroundService` draining the outbox
-- 775 passing tests (Domain, Application, Architecture, Outbox/interceptor, API contract and end-to-end integration)
+- 776 passing tests (Domain, Application, Architecture, Outbox/interceptor, API contract and end-to-end integration)
 - Clean Domain layer (EF Core / ASP.NET / AutoMapper removed from Domain; enforced by architecture tests)
 - All projects unified on a single target framework (net10.0), packages upgraded to remove known vulnerabilities
 - Collection of known real bugs fixed (unassigned controller fields, shadowed repository context, null-dereference guards)

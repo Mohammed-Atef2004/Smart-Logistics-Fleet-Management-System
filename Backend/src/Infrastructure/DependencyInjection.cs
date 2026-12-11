@@ -18,6 +18,7 @@ using Infrastructure.Persistence.Interceptors;
 using Infrastructure.Persistence.Outbox;
 using Infrastructure.Repositories;
 using Infrastructure.Repositories.Shared;
+using Infrastructure.Seed;
 using Infrastructure.Services;
 using Infrastructure.Services.Ai;
 using Microsoft.AspNetCore.Identity;
@@ -87,6 +88,7 @@ namespace Infrastructure.Persistence
             services.AddHttpContextAccessor();
             services.AddScoped<IIdentityService, IdentityService>();
             services.AddScoped<IdentitySeeder>();
+            services.AddScoped<DemoDataSeeder>();
             services.AddScoped<ITotpService, TotpService>();
             services.AddScoped<IAuditService, AuditService>();
             services.AddScoped<ITokenService, TokenService>();

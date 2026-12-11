@@ -7,6 +7,7 @@ using Application;
 using Infrastructure.Identity;
 using Infrastructure.Persistence;
 using Infrastructure.Persistence.Data;
+using Infrastructure.Seed;
 using Infrastructure.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
@@ -314,6 +315,16 @@ namespace API
                 using var scope = app.Services.CreateScope();
                 var seeder = scope.ServiceProvider.GetRequiredService<IdentitySeeder>();
                 await seeder.SeedAsync();
+            }
+
+            // Optional demo business data (fleet, warehouses, inventory,
+            // shipments, invoices, payments, claims). Requires Seed:Enabled as
+            // well and is a no-op when any business aggregate already has rows.
+            if (builder.Configuration.GetValue<bool>("Seed:DemoData:Enabled"))
+            {
+                using var scope = app.Services.CreateScope();
+                var demoSeeder = scope.ServiceProvider.GetRequiredService<DemoDataSeeder>();
+                await demoSeeder.SeedAsync();
             }
 
             // ==========================

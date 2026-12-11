@@ -61,6 +61,10 @@ services:
       Seed__SuperAdmin__Password: ${SUPERADMIN_PASSWORD:?Set SUPERADMIN_PASSWORD in .env}
       Seed__SuperAdmin__FirstName: "System"
       Seed__SuperAdmin__LastName: "Administrator"
+      # Optional realistic demo data for the business screens (fleet,
+      # warehouses, inventory, shipments, invoices, payments, claims). It only
+      # runs on an empty database, so restarting the stack never duplicates it.
+      Seed__DemoData__Enabled: ${SEED_DEMO_DATA:-true}
       # Console delivery logs confirmation/reset links instead of requiring
       # SMTP credentials. Switch to Smtp and configure the credentials for
       # real email delivery.
