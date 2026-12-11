@@ -40,11 +40,16 @@ export class ApiStatusService {
 
   /** One health probe; emits `true` when the API answered successfully. */
   check(): Observable<boolean> {
-    return this.http.get(environment.healthUrl, { observe: 'response' }).pipe(
-      map((response) => response.ok),
-      catchError(() => of(false)),
-      tap((online) => this._status.set(online ? 'online' : 'offline'))
-    );
+    // The probe answers `text/plain` ("Healthy"), not JSON. Reading it as text
+    // keeps Angular from failing to parse the body, which used to leave the
+    // shell pill stuck on "API Offline" even while the API was healthy.
+    return this.http
+      .get(environment.healthUrl, { observe: 'response', responseType: 'text' })
+      .pipe(
+        map((response) => response.ok),
+        catchError(() => of(false)),
+        tap((online) => this._status.set(online ? 'online' : 'offline'))
+      );
   }
 
   stop(): void {

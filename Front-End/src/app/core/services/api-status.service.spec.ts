@@ -33,8 +33,10 @@ describe('ApiStatusService', () => {
     let online: boolean | undefined;
     service.check().subscribe((value) => (online = value));
 
-    httpMock.expectOne(HEALTH_URL).flush({ status: 'Healthy' });
+    const request = httpMock.expectOne(HEALTH_URL);
+    request.flush('Healthy', { headers: { 'Content-Type': 'text/plain' } });
 
+    expect(request.request.responseType).toBe('text');
     expect(online).toBe(true);
     expect(service.status()).toBe('online');
   });
