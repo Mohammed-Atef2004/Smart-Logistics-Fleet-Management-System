@@ -56,6 +56,11 @@ public sealed class ApiFactory : WebApplicationFactory<API.Program>
                 ["Jwt:Audience"] = "SLFMS-Client",
                 ["Outbox:Enabled"] = "false",
                 ["Database:AutoMigrate"] = "false",
+                // Tests must not depend on the developer's local user-secrets;
+                // enabling the seeder here would create an extra admin and
+                // enqueue its outbox messages in the in-memory store.
+                ["Seed:Enabled"] = "false",
+                ["Seed:DemoData:Enabled"] = "false",
                 ["Redis:ConnectionString"] = "",
                 ["Observability:OtlpEndpoint"] = "",
                 ["Logging:UseJsonConsole"] = "false",
