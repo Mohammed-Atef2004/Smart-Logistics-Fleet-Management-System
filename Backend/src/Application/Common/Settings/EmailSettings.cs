@@ -12,6 +12,16 @@ public sealed class EmailSettings
     /// </summary>
     public string DeliveryMode { get; set; } = "Smtp";
 
+    /// <summary>
+    /// <c>true</c> when mail is only written to the log (Console/Log), i.e. no
+    /// real inbox receives anything. Account flows use this to auto-confirm
+    /// new registrations instead of pointing users at a mailbox they cannot
+    /// open.
+    /// </summary>
+    public bool IsConsoleDelivery =>
+        string.Equals(DeliveryMode, "Console", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(DeliveryMode, "Log", StringComparison.OrdinalIgnoreCase);
+
     public string Email { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
     public string Host { get; set; } = "smtp.gmail.com";

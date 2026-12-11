@@ -19,6 +19,7 @@ public sealed class RegisterUserCommandHandler : IRequestHandler<RegisterUserCom
     private readonly IAuditService _auditService;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly ApiSettings _apiSettings;
+    private readonly EmailSettings _emailSettings;
 
     public RegisterUserCommandHandler(
         IUserRepository userRepository,
@@ -27,7 +28,8 @@ public sealed class RegisterUserCommandHandler : IRequestHandler<RegisterUserCom
         IEmailService emailService,
         IAuditService auditService,
         IHttpContextAccessor httpContextAccessor,
-        IOptions<ApiSettings> apiOptions)
+        IOptions<ApiSettings> apiOptions,
+        IOptions<EmailSettings> emailOptions)
     {
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
@@ -36,6 +38,7 @@ public sealed class RegisterUserCommandHandler : IRequestHandler<RegisterUserCom
         _auditService = auditService;
         _httpContextAccessor = httpContextAccessor;
         _apiSettings = apiOptions.Value;
+        _emailSettings = emailOptions.Value;
     }
 
     public async Task<Result<Guid>> Handle(RegisterUserCommand command, CancellationToken ct)
@@ -110,6 +113,49 @@ public sealed class RegisterUserCommandHandler : IRequestHandler<RegisterUserCom
             Succeeded: true), ct);
 
         var token = await _identity.GenerateEmailConfirmationTokenAsync(identityId, ct);
+
+        // Console/Log delivery only writes the message to the API log, so the
+        // confirmation link can never reach a real inbox. Confirm the account
+        // inline instead; otherwise every demo sign-up dead-ends on "check
+        // your email" and login keeps resending a link nobody can open.
+        if (_emailSettings.IsConsoleDelivery)
+        {
+            var identityConfirm = await _identity.ConfirmEmailAsync(identityId, token, ct);
+            var domainConfirm = identityConfirm.IsSuccess
+                ? user.ConfirmEmail()
+                : Result.Failure(identityConfirm.Error);
+
+            if (domainConfirm.IsFailure)
+            {
+                await _auditService.LogAsync(new AuditEntry(
+                    ActorId: user.Id,
+                    Action: AuditActions.UserConfirmEmail,
+                    EntityType: nameof(User),
+                    EntityId: user.Id,
+                    IpAddress: ipAddress,
+                    Succeeded: false,
+                    FailureReason: domainConfirm.Error.Message), ct);
+
+                // The account exists; the confirmation endpoint can still
+                // recover it, so registration itself is not a failure.
+                return Result<Guid>.Success(user.Id);
+            }
+
+            _userRepository.Update(user);
+            await _unitOfWork.CompleteAsync(ct);
+
+            await _auditService.LogAsync(new AuditEntry(
+                ActorId: user.Id,
+                Action: AuditActions.UserConfirmEmail,
+                EntityType: nameof(User),
+                EntityId: user.Id,
+                IpAddress: ipAddress,
+                Succeeded: true), ct);
+
+            return Result<Guid>.Success(user.Id);
+        }
+
+        // SMTP delivery: keep the existing click-the-link-in-the-email flow.
         byte[] tokenBytes = Encoding.UTF8.GetBytes(token);
         string safeToken = Base64Url.Encode(tokenBytes);
         var confirmationLink = $"{_apiSettings.ClientBaseUrl}/auth/confirm-email?userId={user.Id}&token={safeToken}";
