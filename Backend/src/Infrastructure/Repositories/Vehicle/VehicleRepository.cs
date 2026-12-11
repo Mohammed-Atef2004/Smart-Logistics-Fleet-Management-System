@@ -73,7 +73,7 @@ public sealed class VehicleRepository : GenericRepository<Vehicle>, IVehicleRepo
         return await _dbSet
             .AsNoTracking()
             .Where(v => v.Status == VehicleStatus.Available)
-            .OrderBy(v => v.PlateNumber.Value)
+            .OrderBy(v => v.PlateNumber)
             .ToListAsync(cancellationToken);
     }
 
@@ -83,7 +83,7 @@ public sealed class VehicleRepository : GenericRepository<Vehicle>, IVehicleRepo
         return await _dbSet
             .AsNoTracking()
             .Include(v => v.MaintenanceSchedules)
-            .OrderBy(v => v.PlateNumber.Value)
+            .OrderBy(v => v.PlateNumber)
             .ToListAsync(cancellationToken);
     }
 
@@ -94,7 +94,7 @@ public sealed class VehicleRepository : GenericRepository<Vehicle>, IVehicleRepo
         return await _dbSet
             .AsNoTracking()
             .Where(v => v.Status == status)
-            .OrderBy(v => v.PlateNumber.Value)
+            .OrderBy(v => v.PlateNumber)
             .ToListAsync(cancellationToken);
     }
 
@@ -173,7 +173,7 @@ public sealed class VehicleRepository : GenericRepository<Vehicle>, IVehicleRepo
         var totalCount = await query.CountAsync(cancellationToken);
 
         var items = await query
-            .OrderBy(v => v.PlateNumber.Value)
+            .OrderBy(v => v.PlateNumber)
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);
