@@ -147,8 +147,10 @@ export class RegisterComponent {
             this.errorMsg.set(res.error?.message || 'Registration failed.');
             return;
           }
-          this.toast.success('Registration complete', 'Check your email to confirm your account.');
-          this.successMsg.set('Please check your email inbox for the confirmation link before signing in.');
+          this.toast.success('Registration complete', 'Your account is ready — you can sign in now.');
+          this.successMsg.set(
+            'Your account is ready. Sign in to continue; if email confirmation is required, use the link sent to your inbox.'
+          );
         },
         error: (err) => {
           this.loading.set(false);
