@@ -10,6 +10,7 @@ using Infrastructure.Persistence.Data;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.WebUtilities;
 
 namespace API.Tests.Integration;
 
@@ -20,6 +21,121 @@ namespace API.Tests.Integration;
 /// </summary>
 public class ApiIntegrationTests
 {
+    [Fact]
+    public async Task Customer_can_register_and_log_in_in_development_email_mode()
+    {
+        await using var factory = new ApiFactory();
+        var client = factory.CreateClient();
+        var registration = await client.PostAsJsonAsync("/api/authentication/register", new
+        {
+            email = "new.customer@slfms.test", username = "newcustomer",
+            password = "CustomerPass3!", firstName = "New", lastName = "Customer",
+        });
+
+        registration.StatusCode.Should().Be(HttpStatusCode.OK,
+            await registration.Content.ReadAsStringAsync());
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var createdUser = await users.FindByEmailAsync("new.customer@slfms.test");
+            createdUser.Should().NotBeNull();
+            createdUser!.EmailConfirmed.Should().BeTrue();
+        }
+
+        var login = await client.PostAsJsonAsync("/api/authentication/login", new
+        {
+            email = "new.customer@slfms.test", password = "CustomerPass3!",
+        });
+
+        login.StatusCode.Should().Be(HttpStatusCode.OK,
+            await login.Content.ReadAsStringAsync());
+
+        using var payload = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+        payload.RootElement.GetProperty("value").GetProperty("token").GetString()
+            .Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task Customer_must_confirm_the_email_link_before_login_in_smtp_mode()
+    {
+        await using var factory = new ApiFactory(useEmailTestSink: true);
+        var client = factory.CreateClient();
+        var registration = await client.PostAsJsonAsync("/api/authentication/register", new
+        {
+            email = "mail.customer@slfms.test", username = "mailcustomer",
+            password = "CustomerPass4!", firstName = "Mail", lastName = "Customer",
+        });
+        registration.StatusCode.Should().Be(HttpStatusCode.OK,
+            await registration.Content.ReadAsStringAsync());
+
+        var emailSink = factory.Services.GetRequiredService<EmailTestSink>();
+        var confirmationLink = emailSink.ConfirmationLink;
+        confirmationLink.Should().NotBeNull();
+
+        var blockedLogin = await client.PostAsJsonAsync("/api/authentication/login", new
+        {
+            email = "mail.customer@slfms.test", password = "CustomerPass4!",
+        });
+        blockedLogin.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        var query = QueryHelpers.ParseQuery(new Uri(confirmationLink!).Query);
+        var confirmation = await client.GetAsync(
+            "/api/authentication/confirm-email" +
+            $"?userId={Uri.EscapeDataString(query["userId"].ToString())}" +
+            $"&token={Uri.EscapeDataString(query["token"].ToString())}");
+        confirmation.StatusCode.Should().Be(HttpStatusCode.OK,
+            await confirmation.Content.ReadAsStringAsync());
+
+        var login = await client.PostAsJsonAsync("/api/authentication/login", new
+        {
+            email = "mail.customer@slfms.test", password = "CustomerPass4!",
+        });
+        login.StatusCode.Should().Be(HttpStatusCode.OK,
+            await login.Content.ReadAsStringAsync());
+
+        using var loginPayload = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+        var oldRefreshToken = loginPayload.RootElement.GetProperty("value")
+            .GetProperty("refreshToken").GetString()!;
+
+        var unknownForgotPassword = await client.PostAsJsonAsync("/api/authentication/forgot-password", new
+        {
+            email = "unknown@slfms.test",
+        });
+        var forgotPassword = await client.PostAsJsonAsync("/api/authentication/forgot-password", new
+        {
+            email = "mail.customer@slfms.test",
+        });
+        unknownForgotPassword.StatusCode.Should().Be(HttpStatusCode.OK);
+        forgotPassword.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await unknownForgotPassword.Content.ReadAsStringAsync())
+            .Should().Be(await forgotPassword.Content.ReadAsStringAsync());
+        var resetLink = emailSink.PasswordResetLink;
+        resetLink.Should().NotBeNull();
+        var resetQuery = QueryHelpers.ParseQuery(new Uri(resetLink!).Query);
+
+        var reset = await client.PostAsJsonAsync("/api/authentication/reset-password", new
+        {
+            userId = Guid.Parse(resetQuery["userId"].ToString()),
+            token = resetQuery["token"].ToString(),
+            newPassword = "CustomerPass5!",
+            twoFactorCode = (string?)null,
+        });
+        reset.StatusCode.Should().Be(HttpStatusCode.OK,
+            await reset.Content.ReadAsStringAsync());
+
+        var oldRefresh = await factory.CreateClient().PostAsJsonAsync(
+            "/api/authentication/refresh-token", new { refreshToken = oldRefreshToken });
+        oldRefresh.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var newPasswordLogin = await client.PostAsJsonAsync("/api/authentication/login", new
+        {
+            email = "mail.customer@slfms.test", password = "CustomerPass5!",
+        });
+        newPasswordLogin.StatusCode.Should().Be(HttpStatusCode.OK,
+            await newPasswordLogin.Content.ReadAsStringAsync());
+    }
+
     [Fact]
     public async Task Liveness_probe_is_public()
     {
@@ -182,6 +298,61 @@ public class ApiIntegrationTests
         replayed.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         replayed.Content.Headers.ContentType!.MediaType
             .Should().Be("application/problem+json");
+    }
+
+    [Fact]
+    public async Task Logout_revokes_current_access_and_refresh_tokens()
+    {
+        await using var factory = new ApiFactory();
+        var login = await factory.LoginAsync();
+
+        var logout = await login.Client.PostAsync("/api/authentication/logout", content: null);
+        logout.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        (await login.Client.GetAsync("/api/profile")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+
+        var refresh = await factory.CreateClient().PostAsJsonAsync(
+            "/api/authentication/refresh-token",
+            new { refreshToken = login.RefreshToken });
+        refresh.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+    }
+
+    [Fact]
+    public async Task Admin_cannot_assign_the_reserved_super_admin_role()
+    {
+        await using var factory = new ApiFactory();
+        var admin = await factory.LoginAsync();
+
+        var response = await admin.Client.PutAsJsonAsync(
+            $"/api/admin/users/{Guid.NewGuid()}/role",
+            new { newRole = 3 });
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest,
+            await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Admin_cannot_grant_admin_or_modify_an_admin_account()
+    {
+        await using var factory = new ApiFactory();
+        var admin = await factory.LoginAsync();
+        var customer = await factory.LoginCustomerAsync();
+
+        using var customerProfile = JsonDocument.Parse(await (await customer.Client.GetAsync("/api/profile"))
+            .Content.ReadAsStringAsync());
+        var customerId = customerProfile.RootElement.GetProperty("id").GetGuid();
+
+        var promotion = await admin.Client.PutAsJsonAsync(
+            $"/api/admin/users/{customerId}/role", new { newRole = 2 });
+        promotion.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        using var adminProfile = JsonDocument.Parse(await (await admin.Client.GetAsync("/api/profile"))
+            .Content.ReadAsStringAsync());
+        var adminId = adminProfile.RootElement.GetProperty("id").GetGuid();
+
+        var demotion = await admin.Client.PutAsJsonAsync(
+            $"/api/admin/users/{adminId}/role", new { newRole = 1 });
+        demotion.StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Fact]

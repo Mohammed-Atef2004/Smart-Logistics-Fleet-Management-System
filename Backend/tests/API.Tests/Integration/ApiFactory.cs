@@ -1,12 +1,15 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Application.Common.Interfaces;
+using Domain.SharedKernel;
 using Domain.Users;
 using Domain.Users.ValueObjects;
 using Infrastructure.Identity;
 using Infrastructure.Persistence.Data;
 using Infrastructure.Persistence.Interceptors;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -28,6 +31,10 @@ public sealed class ApiFactory : WebApplicationFactory<API.Program>
 {
     public const string AdminEmail = "admin@slfms.test";
     public const string AdminPassword = "Passw0rd!";
+    private readonly HashSet<string> _seededCustomerEmails = new(StringComparer.OrdinalIgnoreCase);
+    private readonly bool _useEmailTestSink;
+
+    public ApiFactory(bool useEmailTestSink = false) => _useEmailTestSink = useEmailTestSink;
 
     // Program reads Jwt:SecretKey eagerly (fail-fast) before WebApplicationFactory
     // applies ConfigureAppConfiguration. An environment variable is visible to
@@ -56,6 +63,11 @@ public sealed class ApiFactory : WebApplicationFactory<API.Program>
                 ["Jwt:Audience"] = "SLFMS-Client",
                 ["Outbox:Enabled"] = "false",
                 ["Database:AutoMigrate"] = "false",
+                // Development configuration seeds demo data for local use;
+                // integration tests must start from a genuinely empty store.
+                ["Seed:Enabled"] = "false",
+                ["Seed:DemoData:Enabled"] = "false",
+                ["EmailSettings:DeliveryMode"] = _useEmailTestSink ? "Smtp" : "Console",
                 ["Redis:ConnectionString"] = "",
                 ["Observability:OtlpEndpoint"] = "",
                 ["Logging:UseJsonConsole"] = "false",
@@ -67,6 +79,18 @@ public sealed class ApiFactory : WebApplicationFactory<API.Program>
 
         builder.ConfigureTestServices(services =>
         {
+            // Identity confirmation/reset tokens need a key ring. Use an
+            // isolated ephemeral provider instead of writing under the
+            // developer profile, which may be unavailable in CI/sandboxed runs.
+            services.AddDataProtection().UseEphemeralDataProtectionProvider();
+
+            if (_useEmailTestSink)
+            {
+                services.RemoveAll<IEmailService>();
+                services.AddSingleton<EmailTestSink>();
+                services.AddSingleton<IEmailService>(sp => sp.GetRequiredService<EmailTestSink>());
+            }
+
             // Replace the SQL Server registration installed by Program.cs.
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
@@ -103,6 +127,73 @@ public sealed class ApiFactory : WebApplicationFactory<API.Program>
             new AuthenticationHeaderValue("Bearer", accessToken);
 
         return new LoginResult(client, accessToken, refreshToken);
+    }
+
+    public Task<LoginResult> LoginCustomerAsync() =>
+        LoginCustomerAsync("customer@slfms.test", "customer", "CustomerPass1!");
+
+    public Task<LoginResult> LoginOtherCustomerAsync() =>
+        LoginCustomerAsync("other-customer@slfms.test", "othercustomer", "CustomerPass2!");
+
+    private async Task<LoginResult> LoginCustomerAsync(string email, string username, string password)
+    {
+        await SeedCustomerAsync(email, username, password);
+        var client = CreateClient();
+        var response = await client.PostAsJsonAsync("/api/authentication/login", new { email, password });
+        response.EnsureSuccessStatusCode();
+
+        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var value = payload.RootElement.GetProperty("value");
+        var accessToken = value.GetProperty("token").GetString()!;
+        var refreshToken = value.GetProperty("refreshToken").GetString()!;
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        return new LoginResult(client, accessToken, refreshToken);
+    }
+
+    private async Task SeedCustomerAsync(string emailAddress, string usernameValue, string password)
+    {
+        await _seedGate.WaitAsync();
+        try
+        {
+            if (_seededCustomerEmails.Contains(emailAddress))
+                return;
+
+            using var scope = Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await db.Database.EnsureCreatedAsync();
+
+            var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+            if (!await roles.RoleExistsAsync(UserRole.Customer.ToString()))
+                await roles.CreateAsync(new IdentityRole(UserRole.Customer.ToString()));
+
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            var identity = new ApplicationUser { UserName = emailAddress, Email = emailAddress, EmailConfirmed = true };
+            var created = await users.CreateAsync(identity, password);
+            if (!created.Succeeded)
+                throw new InvalidOperationException(string.Join(" | ", created.Errors.Select(e => e.Description)));
+
+            var assigned = await users.AddToRoleAsync(identity, UserRole.Customer.ToString());
+            if (!assigned.Succeeded)
+                throw new InvalidOperationException(string.Join(" | ", assigned.Errors.Select(e => e.Description)));
+
+            var email = Email.Create(emailAddress).Value;
+            var username = Username.Create(usernameValue).Value;
+            var domainUser = User.Create(identity.Id, email, username, "Integration", "Customer",
+                isEmailTaken: false, isUsernameTaken: false, UserRole.Customer).Value;
+            domainUser.ConfirmEmail();
+            identity.DomainUserId = domainUser.Id;
+            var updated = await users.UpdateAsync(identity);
+            if (!updated.Succeeded)
+                throw new InvalidOperationException(string.Join(" | ", updated.Errors.Select(e => e.Description)));
+
+            db.DomainUsers.Add(domainUser);
+            await db.SaveChangesAsync();
+            _seededCustomerEmails.Add(emailAddress);
+        }
+        finally
+        {
+            _seedGate.Release();
+        }
     }
 
     private async Task SeedAdminAsync()
