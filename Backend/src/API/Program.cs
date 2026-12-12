@@ -21,6 +21,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 using System.Text.Json;
 using System.Threading.RateLimiting;
+using System.Security.Cryptography;
 using API.Middlewares;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 
@@ -52,6 +53,7 @@ namespace API
                     // results and the global exception handler.
                     options.InvalidModelStateResponseFactory = ModelValidationProblem.Create;
                 });
+            builder.Services.AddScoped<ShipmentOwnershipFilter>();
             builder.Services.AddEndpointsApiExplorer();
             builder.Services.AddHttpContextAccessor();
             builder.Services.AddMemoryCache();
@@ -155,11 +157,16 @@ namespace API
             // ==========================
             builder.Services.AddIdentity<ApplicationUser, IdentityRole>(options =>
             {
-                options.Password.RequireDigit = true;
-                options.Password.RequireLowercase = true;
-                options.Password.RequireUppercase = true;
+                // Prefer passphrase length over arbitrary character-class rules.
+                // Local testers can use an 8-character password; production
+                // defaults to the current NIST single-factor minimum.
+                options.Password.RequireDigit = false;
+                options.Password.RequireLowercase = false;
+                options.Password.RequireUppercase = false;
                 options.Password.RequireNonAlphanumeric = false;
-                options.Password.RequiredLength = 6;
+                options.Password.RequiredLength = builder.Configuration.GetValue(
+                    "Identity:Password:RequiredLength",
+                    builder.Environment.IsDevelopment() ? 8 : 15);
                 options.User.RequireUniqueEmail = true;
             })
             .AddEntityFrameworkStores<AppDbContext>()
@@ -195,6 +202,16 @@ namespace API
             // ==========================
             var jwtSection = builder.Configuration.GetSection(JwtOptions.SectionName);
             var jwtOptions = jwtSection.Get<JwtOptions>();
+
+            // Generate a process-local key only for local development so a
+            // tester can start the API without configuring User Secrets.
+            if (builder.Environment.IsDevelopment() &&
+                string.IsNullOrWhiteSpace(jwtOptions?.SecretKey))
+            {
+                builder.Configuration["Jwt:SecretKey"] =
+                    Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+                jwtOptions = builder.Configuration.GetSection(JwtOptions.SectionName).Get<JwtOptions>();
+            }
 
             // Fail fast with an actionable message. Without a signing key the
             // JwtBearer handler throws an opaque ArgumentNullException on the

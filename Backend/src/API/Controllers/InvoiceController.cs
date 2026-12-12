@@ -8,7 +8,9 @@ using Application.Features.Invoices.Queries.GetById;
 using Domain.Invoices.ValueObjects;
 using Domain.SharedKernel;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace API.Controllers;
 
@@ -18,9 +20,11 @@ namespace API.Controllers;
 /// the route would be treated as a body parameter and produce 415 for a GET.
 /// </summary>
 [ApiController]
+[Authorize(Roles = "Customer,Dispatcher,Admin,SuperAdmin")]
 [Route("api/invoices")]
 public sealed class InvoiceController : ApiController
 {
+    private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("domain_user_id")!);
     public InvoiceController(ISender sender) : base(sender)
     {
     }
@@ -33,7 +37,7 @@ public sealed class InvoiceController : ApiController
         [FromQuery] int pageSize = 20)
     {
         var result = await _sender.Send(
-            new GetAllInvoicesQuery(pageNumber, pageSize), cancellationToken);
+            new GetAllInvoicesQuery(pageNumber, pageSize, User.IsInRole("Customer") ? CurrentUserId : null), cancellationToken);
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 
@@ -42,17 +46,20 @@ public sealed class InvoiceController : ApiController
     public async Task<IActionResult> GetById(Guid invoiceId, CancellationToken cancellationToken)
     {
         var result = await _sender.Send(
-            new GetInvoiceByIdQuery(InvoiceId.From(invoiceId)),
+            new GetInvoiceByIdQuery(InvoiceId.From(invoiceId), User.IsInRole("Customer") ? CurrentUserId : null),
             cancellationToken);
 
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 
     [HttpPost]
+    [Authorize(Roles = "Dispatcher,Admin,SuperAdmin")]
     [ProducesResponseType(typeof(InvoiceId), StatusCodes.Status201Created)]
-    public async Task<IActionResult> Create(CancellationToken cancellationToken)
+    public async Task<IActionResult> Create([FromBody] CreateInvoiceRequest? request, CancellationToken cancellationToken)
     {
-        var result = await _sender.Send(new CreateInvoiceCommand(), cancellationToken);
+        if (request?.ShipmentId is null)
+            return BadRequest(new { error = "A shipment is required to create an invoice." });
+        var result = await _sender.Send(new CreateInvoiceCommand(request?.ShipmentId), cancellationToken);
 
         if (result.IsFailure)
             return HandleFailure(result);
@@ -64,6 +71,7 @@ public sealed class InvoiceController : ApiController
     }
 
     [HttpPost("{invoiceId:guid}/add-item")]
+    [Authorize(Roles = "Dispatcher,Admin,SuperAdmin")]
     public async Task<IActionResult> AddItem(
         Guid invoiceId,
         [FromBody] AddInvoiceItemRequest request,
@@ -81,6 +89,7 @@ public sealed class InvoiceController : ApiController
     }
 
     [HttpPost("{invoiceId:guid}/issue")]
+    [Authorize(Roles = "Dispatcher,Admin,SuperAdmin")]
     public async Task<IActionResult> Issue(Guid invoiceId, CancellationToken cancellationToken)
     {
         var result = await _sender.Send(
@@ -91,6 +100,7 @@ public sealed class InvoiceController : ApiController
     }
 
     [HttpPost("{invoiceId:guid}/pay")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<IActionResult> Pay(Guid invoiceId, CancellationToken cancellationToken)
     {
         var result = await _sender.Send(
@@ -101,6 +111,7 @@ public sealed class InvoiceController : ApiController
     }
 
     [HttpPost("{invoiceId:guid}/cancel")]
+    [Authorize(Roles = "Dispatcher,Admin,SuperAdmin")]
     public async Task<IActionResult> Cancel(Guid invoiceId, CancellationToken cancellationToken)
     {
         var result = await _sender.Send(
@@ -117,3 +128,5 @@ public sealed class AddInvoiceItemRequest
     public decimal Price { get; set; }
     public int Quantity { get; set; }
 }
+
+public sealed record CreateInvoiceRequest(Guid? ShipmentId);

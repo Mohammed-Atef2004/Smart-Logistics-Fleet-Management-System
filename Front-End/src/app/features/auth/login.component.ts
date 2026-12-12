@@ -161,7 +161,7 @@ export class LoginComponent {
           return;
         }
         this.toast.success('Welcome back', 'Signed in successfully.');
-        this.router.navigate(['/dashboard']);
+        this.router.navigate([this.auth.userRole() === 'Customer' ? '/shipments' : '/dashboard']);
       },
       error: (err) => {
         this.loading.set(false);
@@ -185,7 +185,7 @@ export class LoginComponent {
           return;
         }
         this.toast.success('Verified', '2FA verification succeeded.');
-        this.router.navigate(['/dashboard']);
+        this.router.navigate([this.auth.userRole() === 'Customer' ? '/shipments' : '/dashboard']);
       },
       error: (err) => {
         this.loading.set(false);

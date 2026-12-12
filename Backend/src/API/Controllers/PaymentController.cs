@@ -4,14 +4,18 @@ using Application.Payments.Commands.ProcessPayment;
 using Application.Payments.Commands.RefundPayment;
 using Domain.SharedKernel;
 using MediatR;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
 
 namespace API.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Customer,Admin,SuperAdmin")]
 [Route("api/payments")]
 public sealed class PaymentsController : ApiController
 {
+    private Guid CurrentUserId => Guid.Parse(User.FindFirstValue("domain_user_id")!);
     public PaymentsController(ISender sender) : base(sender)
     {
     }
@@ -20,6 +24,7 @@ public sealed class PaymentsController : ApiController
     // PROCESS PAYMENT
     // =========================================================
     [HttpPost("process")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<IActionResult> ProcessPayment(
         [FromBody] ProcessPaymentCommand command,
         CancellationToken ct)
@@ -36,6 +41,7 @@ public sealed class PaymentsController : ApiController
     // REFUND PAYMENT
     // =========================================================
     [HttpPut("{id:guid}/refund")]
+    [Authorize(Roles = "Admin,SuperAdmin")]
     public async Task<IActionResult> RefundPayment(Guid id, CancellationToken ct)
     {
         var result = await _sender.Send(new RefundPaymentCommand(id), ct);
@@ -49,7 +55,7 @@ public sealed class PaymentsController : ApiController
     [ProducesResponseType(typeof(PaymentDetailsDto), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPaymentDetails(Guid id, CancellationToken ct)
     {
-        var result = await _sender.Send(new GetPaymentDetailsQuery(id), ct);
+        var result = await _sender.Send(new GetPaymentDetailsQuery(id, User.IsInRole("Customer") ? CurrentUserId : null), ct);
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }
 
@@ -66,7 +72,7 @@ public sealed class PaymentsController : ApiController
         [FromQuery] int pageSize = 20)
     {
         var result = await _sender.Send(
-            new GetPaymentHistoryQuery(invoiceId, status, pageNumber, pageSize), ct);
+            new GetPaymentHistoryQuery(invoiceId, status, pageNumber, pageSize, User.IsInRole("Customer") ? CurrentUserId : null), ct);
 
         return result.IsSuccess ? Ok(result.Value) : HandleFailure(result);
     }

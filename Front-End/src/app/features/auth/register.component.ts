@@ -54,7 +54,7 @@ import { AuthLayoutComponent } from './auth-layout.component';
         <div class="form-field">
           <label for="password">Password</label>
           <input id="password" name="password" type="password" required [(ngModel)]="password" />
-          <span class="field-hint">Min 6 chars with uppercase, lowercase, and digit.</span>
+          <span class="field-hint">Use at least 8 characters. A longer passphrase is recommended.</span>
         </div>
 
         <button type="submit" class="btn btn-primary full-btn" [disabled]="loading()">
